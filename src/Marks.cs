@@ -26,7 +26,7 @@ namespace Wisp
                 var hint = Look.Text("Bookmarks show up here. Click the star on a page to add it.", 13, "Muted"); hint.Margin = new Thickness(8, 0, 6, 0); DockPanel.SetDock(hint, Dock.Left); all.Children.Add(hint);
                 var b = Look.Button(Look.Text("Import from another browser", 13, "Accent"), null, () => OpenOwn("bookmarks"), double.NaN, 30); b.Padding = new Thickness(8, 0, 8, 0); b.HorizontalAlignment = HorizontalAlignment.Left; all.Children.Add(b); markRow.Child = all; return;
             }
-            if (!asked) { asked = true; MarkIcons(); }
+            if (!iconsAsked) { iconsAsked = true; MarkIcons(); }
             barMore = Look.Button(Look.Icon(More, 16), "More bookmarks", () => MarksCard(barMore, null, barWhat.Where((w, i) => barItems[i].Visibility != Visibility.Visible).ToList(), true), 34, 30); DockPanel.SetDock(barMore, Dock.Right); all.Children.Add(barMore);
             barRow = new StackPanel { Orientation = Orientation.Horizontal, ClipToBounds = true };
             foreach (var what in Inside(null).Take(80))
@@ -67,8 +67,8 @@ namespace Wisp
         }
 
         // Bookmarks without a proper icon get one straight from their site: once, a few at a time, right after the window has opened
-        bool redraw; static bool asked;
-        public static void NewMarks() { asked = false; }
+        bool redraw; static bool iconsAsked;
+        public static void NewMarks() { iconsAsked = false; }
         public async void MarkIcons()
         {
             await Task.Delay(600); if (Store.Private || !Store.On("marks")) return; var got = 0;
