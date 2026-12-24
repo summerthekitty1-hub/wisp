@@ -7,7 +7,7 @@ jobs:
   build:
     runs-on: windows-latest
     timeout-minutes: 50
-    env: { WISP_VERSION: 0.9.0 }
+    env: { WISP_VERSION: 0.9.1 }
     steps:
       - uses: actions/checkout@v4
       - name: Build
@@ -48,7 +48,7 @@ jobs:
         shell: pwsh
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          gh release download v0.8.0 -p Diglett-Setup.exe -D prev; Start-Process prev/Diglett-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
+          gh release download v0.9.0 -p Diglett-Setup.exe -D prev; Start-Process prev/Diglett-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
           $e = "$env:LOCALAPPDATA\Programs\Diglett\Diglett.exe"; $p = Start-Process $e -PassThru; Start-Sleep 20; $p.CloseMainWindow() | Out-Null; Start-Sleep 5
           "BEFORE UPDATE " + (Get-Item $e).VersionInfo.ProductVersion + " " + (Get-Content "$env:LOCALAPPDATA\Diglett\extensions.json" -ErrorAction Ignore) | Tee-Object -Append shots/log.txt
           Start-Process out/Diglett-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
@@ -78,8 +78,8 @@ jobs:
           function Weigh($b) { $ids = Get-CimInstance Win32_Process | Where-Object $b.m; $all = Get-CimInstance Win32_PerfFormattedData_PerfProc_Process; $w = ($all | Where-Object { $ids.ProcessId -contains $_.IDProcess } | Measure-Object WorkingSetPrivate -Sum).Sum; $c = ($all | Where-Object { $ids.ProcessId -contains $_.IDProcess } | Measure-Object PrivateBytes -Sum).Sum; "$([int]($w/1MB)) MB in RAM, $([int]($c/1MB)) MB reserved, $(@($ids).Count) processes" }
           foreach ($round in 1,2) { foreach ($s in '1 tab','YouTube','5 tabs') { foreach ($b in $list) {
             if (-not (Test-Path $b.e)) { "$($b.n) missing" | Tee-Object -Append shots/log.txt; continue }
-            Start-Process $b.e ($b.a + $sets[$s]); Start-Sleep 55
-            "COMPARE $round $s $($b.n): $(Weigh $b)" | Tee-Object -Append shots/log.txt
+            Start-Process $b.e ($b.a + $sets[$s]); Start-Sleep 12; [W]::keybd_event(16,0,0,0); [W]::keybd_event(16,0,2,0); Start-Sleep 2; "COMPARE $round $s, being used $($b.n): $(Weigh $b)" | Tee-Object -Append shots/log.txt
+            Start-Sleep 41; "COMPARE $round $s $($b.n): $(Weigh $b)" | Tee-Object -Append shots/log.txt
             if ($s -eq '5 tabs') { $np = Start-Process notepad -PassThru; Start-Sleep 2; [W]::keybd_event(18,0,0,0); [W]::SetForegroundWindow($np.MainWindowHandle) | Out-Null; [W]::keybd_event(18,0,2,0); Start-Sleep 30; "COMPARE $round $s, other program in front $($b.n): $(Weigh $b)" | Tee-Object -Append shots/log.txt; Stop-Process $np.Id -Force -ErrorAction Ignore }
             Get-CimInstance Win32_Process | Where-Object $b.m | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction Ignore }; Start-Sleep 4
           } } }
