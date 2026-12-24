@@ -83,20 +83,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { n: plain, f: ' ' }
-          - { n: plain2, f: ' ' }
-          - { n: buffer12, f: '--mse-video-buffer-size-limit-mb=12 --mse-audio-buffer-size-limit-mb=2' }
-          - { n: lean, f: '--mse-video-buffer-size-limit-mb=64 --enable-low-end-device-mode' }
-          - { n: young, f: '--mse-video-buffer-size-limit-mb=64 --js-flags=--max-semi-space-size=1' }
-          - { n: size, f: '--mse-video-buffer-size-limit-mb=64 "--js-flags=--optimize-for-size --max-semi-space-size=1 --stale-code-age=1"' }
-          - { n: gpu, f: '--mse-video-buffer-size-limit-mb=64 --force-gpu-mem-available-mb=64 --num-raster-threads=1' }
-          - { n: all, f: '--mse-video-buffer-size-limit-mb=12 --enable-low-end-device-mode --num-raster-threads=1 "--js-flags=--optimize-for-size --max-semi-space-size=1"' }
+          - { n: page, f: ' ' }
+          - { n: page purge, f: ' ' }
+          - { n: player, f: ' ' }
+          - { n: player purge, f: ' ' }
     steps:
       - uses: actions/checkout@v4
       - shell: pwsh
         run: |
           dotnet build Diglett.csproj -c Release -p:SelfTest=true -p:Bench=true -o bnew -v q; if ($LASTEXITCODE) { exit 1 }
-          New-Item -ItemType Directory pics -Force | Out-Null; $env:WISP_FLAGS = '${{ matrix.f }}'; $env:WISP_MODE = 'twitch'; $env:WISP_TEST = "$pwd\pics\log.txt"
+          New-Item -ItemType Directory pics -Force | Out-Null; $env:WISP_FLAGS = '${{ matrix.f }}'; $env:WISP_MODE = 'twitch'; $env:WISP_WAY = '${{ matrix.n }}'; $env:WISP_TEST = "$pwd\pics\log.txt"
           $p = Start-Process bnew/Diglett.exe -PassThru; if (-not $p.WaitForExit(1100000)) { 'TIMED OUT' | Add-Content pics/log.txt; Stop-Process -Name Diglett -Force }
           Copy-Item "$env:TEMP\wisp-selftest\errors.txt" pics/errors.txt -ErrorAction Ignore
           "Z ===== ${{ matrix.n }}"; Get-Content pics/log.txt; Get-Content pics/errors.txt -ErrorAction Ignore
