@@ -284,7 +284,7 @@ namespace Wisp
             // Over the limit: let go of tabs that haven't been used for a while, longest first. That really frees their memory, where pausing them would have Windows write it to the disk.
             // They keep their picture and place, and load again when pointed at.
             if (!int.TryParse(Store.Str("limit").Split(' ')[0], out var limit)) { Heavy = false; return; }
-            var tight = Native.RamUsed() > 88; var wait = tight ? 30 : All.Any(w => w.Current?.Lively == true) ? 60 : 300; var most = Math.Max(300, limit); Heavy = Engine.Memory() >> 20 > most * 2 / 3;
+            var tight = Native.RamUsed() > 88; var wait = tight ? 30 : All.Any(w => w.Current?.Lively == true) ? 60 : 120; var most = Math.Max(300, limit); Heavy = Engine.Memory() >> 20 > most * 2 / 3;
             foreach (var t in others) { if (Engine.Memory() >> 20 <= most && !tight) break; if (t.Loading || (DateTime.UtcNow - t.Left).TotalSeconds < wait) continue; await t.Sleep(); if (t.View == null) await Task.Delay(400); }
         }
         // Tabs may have to be let go of, so they get a picture to show when they come back
