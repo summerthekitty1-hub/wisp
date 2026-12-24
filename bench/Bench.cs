@@ -48,6 +48,15 @@ namespace Wisp
 
         async Task Exts(Action<string> say, string to)
         {
+            if (Environment.GetEnvironmentVariable("WISP_LIST") == "switch")
+            {
+                Activate(); Navigate("https://example.com/"); await Task.Delay(4000); var tm = "dhdgffkkebhmkfjojejmpbldmpobfkfo"; var g = await Extensions.Fetch(tm); await Extensions.Add(g.Item1, tm); await Task.Delay(5000);
+                foreach (var u in new[] { "edge://extensions/", "chrome://extensions/", "edge://extensions/?id=" + tm, "edge://version/", "edge://settings/" })
+                    try { Current.Core.Navigate(u); await Task.Delay(3000); say("X page " + u + " -> " + Current.Core.Source + " title " + Current.Core.DocumentTitle + " api " + await Current.Core.ExecuteScriptAsync("[typeof chrome,Object.keys(self.chrome||{}).join(),typeof (self.chrome&&chrome.developerPrivate)].join(' ')")); } catch (Exception e) { say("X page " + u + " " + e.Message); }
+                try { say("X cdp " + await Current.Core.CallDevToolsProtocolMethodAsync("Extensions.getExtensions", "{}")); } catch (Exception e) { say("X cdp " + e.Message); }
+                foreach (var f in new[] { "Preferences", "Secure Preferences" }) try { var t = System.IO.File.ReadAllText(Path.Combine(Store.Data, "Profile", "EBWebView", "Default", f)); var i = t.IndexOf("\"" + tm + "\":"); while (i >= 0) { say("X " + f + " " + t.Substring(i, Math.Min(500, t.Length - i))); i = t.IndexOf("\"" + tm + "\":", i + 9); } say("X " + f + " " + t.Length + " super_mac " + t.Contains("super_mac")); } catch (Exception e) { say("X " + f + " " + e.Message); }
+                say("X done"); return;
+            }
             Activate(); await Task.Delay(1500); Navigate("https://www.youtube.com/watch?v=aqz-KE-bpKQ"); await Task.Delay(6000); var shot = 0;
             foreach (var line in System.IO.File.ReadAllLines(Environment.GetEnvironmentVariable("WISP_LIST") ?? "bench/extensions.txt").Where(l => l.Trim() != ""))
             {

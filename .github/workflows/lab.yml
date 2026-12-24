@@ -12,9 +12,8 @@ jobs:
       - shell: pwsh
         run: |
           dotnet build Diglett.csproj -c Release -p:SelfTest=true -p:Bench=true -o bnew -v q; if ($LASTEXITCODE) { exit 1 }
-          New-Item -ItemType Directory pics -Force | Out-Null; $env:WISP_MODE = 'ext'; $env:WISP_LIST = "$pwd\bench\retry.txt"; $env:WISP_TEST = "$pwd\pics\log.txt"
+          New-Item -ItemType Directory pics -Force | Out-Null; $env:WISP_MODE = 'ext'; $env:WISP_LIST = 'switch'; $env:WISP_TEST = "$pwd\pics\log.txt"
           $p = Start-Process bnew/Diglett.exe -PassThru; if (-not $p.WaitForExit(900000)) { 'TIMED OUT' | Add-Content pics/log.txt; Stop-Process -Name Diglett -Force }
-          foreach ($f in '--disable-features=UserScriptUserExtensionToggle','--enable-features=UserScriptsAllowedByDefault') { "X flags $f" | Add-Content pics/log.txt; $env:WISP_FLAGS = $f; 'dhdgffkkebhmkfjojejmpbldmpobfkfo Tampermonkey' | Set-Content tm.txt; $env:WISP_LIST = "$pwd\tm.txt"; $p = Start-Process bnew/Diglett.exe -PassThru; if (-not $p.WaitForExit(90000)) { Stop-Process -Name Diglett -Force } }
           Copy-Item "$env:TEMP\wisp-selftest\errors.txt" pics/errors.txt -ErrorAction Ignore
           "=== tabs"; Get-Content pics/log.txt; Get-Content pics/errors.txt -ErrorAction Ignore
       - if: always()
