@@ -1,0 +1,170 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.Wpf;
+
+namespace Wisp
+{
+    class Tab
+    {
+        public string Title = "New tab", Url = Pages.Start;
+        public ImageSource Icon;
+        public WebView2 View;
+        public bool Asleep, Loading, Playing, Muted, Downloading;
+        public DateTime Left = DateTime.UtcNow;
+        public event Action<Tab> Changed;
+        Task making;
+        bool ours, tryPlain;
+
+        public CoreWebView2 Core => View?.CoreWebView2;
+        public bool Internal => Url.StartsWith("wisp:");
+        public bool Active => MainWindow.Me.Current == this;
+        public string Host => Uri.TryCreate(Url, UriKind.Absolute, out var u) && u.Scheme.StartsWith("http") ? u.Host : null;
+        void Tell() => Changed?.Invoke(this);
+
+        public Task Ready() => making ?? (making = Make());
+
+        async Task Make()
+        {
+            var v = new WebView2 { DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, Look.PageColor.R, Look.PageColor.G, Look.PageColor.B), Visibility = Active ? Visibility.Visible : Visibility.Hidden };
+            View = v; MainWindow.Me.Views.Children.Add(v);
+            await v.EnsureCoreWebView2Async(Engine.Env);
+            if (View != v) return;
+            var c = v.CoreWebView2; var s = c.Settings;
+            if (Engine.Profile == null) { Engine.Profile = c.Profile; Engine.Tune(); await Extensions.Start(); }
+            v.ZoomFactor = double.Parse(Store.Str("zoom").TrimEnd('%')) / 100;
+            s.IsSwipeNavigationEnabled = false; c.IsMuted = Muted;
+            c.AddWebResourceRequestedFilter("wisp://*", CoreWebView2WebResourceContext.All);
+            c.WebResourceRequested += Pages.Serve;
+            c.WebMessageReceived += (o, e) => { if (e.Source.StartsWith("wisp://")) Pages.Message(this, e.WebMessageAsJson); };
+            c.NavigationStarting += Starting;
+            c.SourceChanged += (o, e) => { Url = c.Source; if (Internal) Icon = null; Tell(); };
+            c.DocumentTitleChanged += (o, e) => { Title = string.IsNullOrWhiteSpace(c.DocumentTitle) ? Url : c.DocumentTitle; if (!Internal) Store.Retitle(Title, Url); Tell(); };
+            c.HistoryChanged += (o, e) => Tell();
+            c.NavigationCompleted += Completed;
+            c.FaviconChanged += async (o, e) => { try { using (var png = await c.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png)) Icon = Pages.KeepIcon(Host, png); } catch { Icon = null; } Tell(); };
+            c.IsDocumentPlayingAudioChanged += (o, e) => { Playing = c.IsDocumentPlayingAudio; Tell(); };
+            c.ContainsFullScreenElementChanged += (o, e) => { if (Active) MainWindow.Me.FullScreen(c.ContainsFullScreenElement); };
+            c.WindowCloseRequested += (o, e) => MainWindow.Me.Close(this);
+            c.NewWindowRequested += NewWindow;
+            c.PermissionRequested += Permission;
+            c.DownloadStarting += (o, e) => Downloads.Begin(this, e);
+            c.ProcessFailed += Failed;
+            v.GotFocus += (o, e) => MainWindow.Me.CloseCards();
+        }
+
+        public async void Go(string url)
+        {
+            try
+            {
+                ours = url.StartsWith("wisp:"); Url = url; Tell();
+                await Ready(); if (Core == null) return;
+                ours = url.StartsWith("wisp:"); Core.Navigate(url);
+            }
+            catch (Exception e) { App.Log(e); }
+        }
+        // An address typed without http tries the secure version first
+        public void GoTyped(string url, bool guessed) { tryPlain = guessed; Go(url); }
+
+        void Starting(object o, CoreWebView2NavigationStartingEventArgs e)
+        {
+            // Websites can't open Wisp's own pages
+            if (e.Uri.StartsWith("wisp:") && !ours && !Internal && e.NavigationKind != CoreWebView2NavigationKind.BackOrForward) { e.Cancel = true; return; }
+            ours = false; Loading = true; Tell();
+        }
+
+        void Completed(object o, CoreWebView2NavigationCompletedEventArgs e)
+        {
+            Loading = false;
+            if (!e.IsSuccess && tryPlain && Url.StartsWith("https://") && (e.WebErrorStatus == CoreWebView2WebErrorStatus.CannotConnect || e.WebErrorStatus == CoreWebView2WebErrorStatus.ConnectionReset || e.WebErrorStatus == CoreWebView2WebErrorStatus.Timeout || e.WebErrorStatus == CoreWebView2WebErrorStatus.ConnectionAborted))
+            { tryPlain = false; Go("http://" + Url.Substring(8)); return; }
+            tryPlain = false;
+            if (e.IsSuccess && Url.StartsWith("http")) Store.Visited(Title, Url);
+            Tell();
+        }
+
+        async void NewWindow(object o, CoreWebView2NewWindowRequestedEventArgs e)
+        {
+            e.Handled = true;
+            if (!e.IsUserInitiated && Store.On("popups")) return;
+            var wait = e.GetDeferral();
+            try
+            {
+                var quiet = (Keyboard.Modifiers.HasFlag(ModifierKeys.Control) || Native.MiddleClicked()) && !Store.On("switchTo") && !Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
+                var t = MainWindow.Me.Open(null, !quiet, this); t.Url = e.Uri; t.Title = e.Uri;
+                await t.Ready(); e.NewWindow = t.Core;
+            }
+            catch (Exception x) { App.Log(x); }
+            finally { wait.Complete(); }
+        }
+
+        void Permission(object o, CoreWebView2PermissionRequestedEventArgs e)
+        {
+            var k = e.PermissionKind;
+            var rule = k == CoreWebView2PermissionKind.Camera || k == CoreWebView2PermissionKind.Microphone ? "camera" : k == CoreWebView2PermissionKind.Geolocation ? "location" : k == CoreWebView2PermissionKind.Notifications ? "notify" : null;
+            if (rule != null && Store.Str(rule) == "Block") { e.State = CoreWebView2PermissionState.Deny; e.SavesInProfile = false; }
+        }
+
+        void Failed(object o, CoreWebView2ProcessFailedEventArgs e)
+        {
+            if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited || e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited)
+                MainWindow.Me.Dispatcher.BeginInvoke(new Action(() => { Unload(); if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) MainWindow.Me.EngineDied(); else if (Active) Wake(); }));
+        }
+
+        public void Hide()
+        {
+            Left = DateTime.UtcNow;
+            if (View != null) View.Visibility = Visibility.Hidden;
+        }
+
+        public async void Wake()
+        {
+            try
+            {
+                if (View == null) { making = null; var url = Url; Asleep = false; Go(url); if (View != null) View.Visibility = Visibility.Visible; return; }
+                View.Visibility = Visibility.Visible;
+                await Ready();
+                if (Core != null && Core.IsSuspended) Core.Resume();
+                Asleep = false; Tell();
+            }
+            catch (Exception e) { App.Log(e); }
+        }
+
+        // Pauses the page. "unload" lets go of it completely; it loads again when the tab is opened.
+        public async Task Sleep(bool unload)
+        {
+            if (Core == null || Active || Downloading || Playing && Store.On("sound")) return;
+            try
+            {
+                if (unload && !Loading)
+                {
+                    if (!Core.IsSuspended && await Core.ExecuteScriptAsync("[...document.querySelectorAll('input,textarea')].some(e=>!/^(hidden|submit|button|checkbox|radio)$/.test(e.type)&&e.value!==e.defaultValue)") == "true") return;
+                    if (Active) return;
+                    Unload(); Asleep = true; Tell(); return;
+                }
+                if (!Asleep && await Core.TrySuspendAsync()) { if (Active) { Core.Resume(); return; } Asleep = true; Tell(); }
+            }
+            catch { }
+        }
+
+        public void Unload()
+        {
+            var v = View; View = null; making = null; Loading = Playing = false;
+            if (v != null) { MainWindow.Me.Views.Children.Remove(v); v.Dispose(); }
+        }
+    }
+
+    static class Native
+    {
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern short GetAsyncKeyState(int k);
+        public static bool MiddleClicked() => GetAsyncKeyState(4) != 0;
+        [System.Runtime.InteropServices.DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int s);
+    }
+}

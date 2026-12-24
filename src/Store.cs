@@ -1,0 +1,131 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Web.Script.Serialization;
+using System.Windows.Threading;
+
+namespace Wisp
+{
+    // Everything Wisp remembers: settings, bookmarks, history and open tabs.
+    static class Store
+    {
+        public static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue, RecursionLimit = 100 };
+        public static readonly string AppDir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
+        public static readonly string Version = Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
+        public static bool Private;
+        public static string Main = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Wisp");
+        public static string Data = Main;
+
+        static readonly Dictionary<string, object> Defaults = new Dictionary<string, object>
+        {
+            ["theme"] = "Match Windows", ["accent"] = "Teal", ["layout"] = "Two rows", ["size"] = "Normal", ["marks"] = false, ["homeBtn"] = false, ["darkSites"] = true, ["zoom"] = "100%", ["motion"] = true,
+            ["open"] = "Start page", ["pins"] = true, ["clock"] = false, ["clock24"] = false,
+            ["engine"] = "Google", ["suggest"] = false, ["fromHistory"] = true,
+            ["sleep"] = true, ["sleepAfter"] = "15 minutes", ["sound"] = true, ["nextTo"] = false, ["switchTo"] = false, ["warn"] = true,
+            ["block"] = true, ["strength"] = "Optimal", ["cookies"] = true, ["popups"] = true,
+            ["tracking"] = "Balanced", ["clear"] = false, ["clearCookies"] = false, ["passwords"] = false, ["autofill"] = false, ["camera"] = "Ask", ["location"] = "Block", ["notify"] = "Block",
+            ["memory"] = "Balanced", ["gpu"] = true, ["showMemory"] = false,
+            ["folder"] = "", ["askSave"] = false, ["showDone"] = true,
+        };
+        static Dictionary<string, object> values = new Dictionary<string, object>();
+        public static event Action<string> Changed;
+
+        public class Mark { public string title { get; set; } public string url { get; set; } }
+        public class Visit { public string title { get; set; } public string url { get; set; } public long time { get; set; } public int count { get; set; } }
+        public class OpenTab { public string title { get; set; } public string url { get; set; } public bool active { get; set; } }
+        public class Spot { public double x { get; set; } public double y { get; set; } public double w { get; set; } public double h { get; set; } public bool max { get; set; } }
+
+        public static List<Mark> Marks = new List<Mark>();
+        public static List<Visit> History = new List<Visit>();
+        public static List<string> Allowed = new List<string>();
+        static readonly HashSet<string> dirty = new HashSet<string>();
+        static DispatcherTimer saver;
+
+        public static void Load()
+        {
+            Directory.CreateDirectory(Data);
+            values = Read<Dictionary<string, object>>("settings.json", Main) ?? values;
+            Marks = Read<List<Mark>>("bookmarks.json", Main) ?? Marks;
+            Allowed = Read<List<string>>("allowed.json", Main) ?? Allowed;
+            if (!Private) History = Read<List<Visit>>("history.json", Main) ?? History;
+            saver = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+            saver.Tick += (s, e) => Flush();
+        }
+
+        public static T Read<T>(string name, string dir = null) where T : class
+        {
+            var p = Path.Combine(dir ?? Data, name);
+            try { return File.Exists(p) ? Json.Deserialize<T>(File.ReadAllText(p)) : null; }
+            catch { try { File.Copy(p, p + ".broken", true); } catch { } return null; }
+        }
+
+        public static void Write(string name, object value)
+        {
+            if (Private) return;
+            var p = Path.Combine(Data, name);
+            try
+            {
+                File.WriteAllText(p + ".new", Json.Serialize(value));
+                if (File.Exists(p)) File.Replace(p + ".new", p, null); else File.Move(p + ".new", p);
+            }
+            catch { }
+        }
+
+        static void Later(string what) { dirty.Add(what); saver.Stop(); saver.Start(); }
+        public static void Flush()
+        {
+            saver.Stop();
+            if (dirty.Remove("settings")) Write("settings.json", values);
+            if (dirty.Remove("marks")) Write("bookmarks.json", Marks);
+            if (dirty.Remove("allowed")) Write("allowed.json", Allowed);
+            if (dirty.Remove("history")) Write("history.json", History);
+        }
+
+        public static object Get(string key) => values.TryGetValue(key, out var v) && v != null && Defaults.TryGetValue(key, out var d) && v.GetType() == d.GetType() ? v : Defaults[key];
+        public static bool On(string key) => (bool)Get(key);
+        public static string Str(string key) => (string)Get(key);
+        public static Dictionary<string, object> All() => Defaults.Keys.ToDictionary(k => k, Get);
+
+        public static void Set(string key, object value)
+        {
+            if (!Defaults.TryGetValue(key, out var d) || value == null || value.GetType() != d.GetType()) return;
+            values[key] = value; Later("settings"); Changed?.Invoke(key);
+        }
+        public static void Reset() { values.Clear(); Later("settings"); Changed?.Invoke("*"); }
+
+        public static bool IsMarked(string url) => Marks.Any(m => m.url == url);
+        public static void ToggleMark(string title, string url)
+        {
+            if (Marks.RemoveAll(m => m.url == url) == 0) Marks.Add(new Mark { title = title, url = url });
+            Later("marks"); Changed?.Invoke("bookmarks");
+        }
+        public static void AddMarks(IEnumerable<Mark> more)
+        {
+            var have = new HashSet<string>(Marks.Select(m => m.url));
+            foreach (var m in more) if (have.Add(m.url)) Marks.Add(m);
+            Later("marks"); Changed?.Invoke("bookmarks");
+        }
+        public static void RemoveMark(string url) { Marks.RemoveAll(m => m.url == url); Later("marks"); Changed?.Invoke("bookmarks"); }
+
+        public static void Allow(string host, bool on)
+        {
+            Allowed.RemoveAll(h => h == host); if (on) Allowed.Add(host);
+            Later("allowed"); Changed?.Invoke("allowed");
+        }
+
+        public static void Visited(string title, string url)
+        {
+            if (Private) return;
+            var old = History.FindIndex(v => v.url == url);
+            var count = 1;
+            if (old >= 0) { count += History[old].count; History.RemoveAt(old); }
+            History.Insert(0, new Visit { title = string.IsNullOrWhiteSpace(title) ? url : title, url = url, time = DateTimeOffset.Now.ToUnixTimeMilliseconds(), count = count });
+            if (History.Count > 5000) History.RemoveRange(5000, History.Count - 5000);
+            Later("history");
+        }
+        public static void Retitle(string title, string url) { var v = History.FirstOrDefault(h => h.url == url); if (v != null && !string.IsNullOrWhiteSpace(title)) v.title = title; }
+        public static void Forget(string url) { if (url == null) History.Clear(); else History.RemoveAll(v => v.url == url); Later("history"); }
+    }
+}

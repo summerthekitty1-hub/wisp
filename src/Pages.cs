@@ -1,0 +1,122 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Win32;
+
+namespace Wisp
+{
+    // Wisp's own pages: wisp://start, settings, history, bookmarks, downloads and extensions
+    static class Pages
+    {
+        public const string Start = "wisp://start/";
+        static string page;
+        static string IconDir => Path.Combine(Store.Data, "icons");
+
+        static object State() => new
+        {
+            settings = Store.All(), dark = Look.Dark, isPrivate = Store.Private, version = Store.Version, blocker = Extensions.Blocker?.Version, allowed = Store.Allowed,
+            marks = Store.Marks, downloads = Downloads.List.Select(d => d.Info()), folder = Store.Str("folder") != "" ? Store.Str("folder") : "Downloads",
+            extensions = Extensions.Mine.Select(e => new { id = e.Id, name = e.Name, about = e.About, version = e.Version, on = e.Enabled, pinned = e.Pinned, options = e.Options != null, icon = e.Icon != null }),
+        };
+
+        public static void Serve(object o, CoreWebView2WebResourceRequestedEventArgs e)
+        {
+            var u = new Uri(e.Request.Uri); if (u.Scheme != "wisp") return;
+            Stream body = null; var type = "text/html; charset=utf-8";
+            if (u.AbsolutePath.StartsWith("/icon/"))
+            {
+                var f = Path.Combine(IconDir, Safe(u.AbsolutePath.Substring(6)) + ".png");
+                if (File.Exists(f)) { body = new MemoryStream(File.ReadAllBytes(f)); type = "image/png"; }
+            }
+            else if (u.AbsolutePath.StartsWith("/ext/"))
+            {
+                var x = Extensions.All.FirstOrDefault(a => a.Id == u.AbsolutePath.Substring(5));
+                if (x?.Icon != null) { body = new MemoryStream(File.ReadAllBytes(x.Icon)); type = x.Icon.EndsWith(".svg") ? "image/svg+xml" : "image/png"; }
+            }
+            else if (u.AbsolutePath == "/" || u.AbsolutePath == "")
+            {
+                if (page == null) using (var r = new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("app.html"))) page = r.ReadToEnd();
+                var html = page.Replace("/*STATE*/null", Store.Json.Serialize(State())).Replace("data-theme=\"light\"", Look.Dark ? "data-theme=\"dark\"" : "data-theme=\"light\"");
+                body = new MemoryStream(Encoding.UTF8.GetBytes(html));
+            }
+            e.Response = body == null ? Engine.Env.CreateWebResourceResponse(null, 404, "Not found", "") : Engine.Env.CreateWebResourceResponse(body, 200, "OK", "Content-Type: " + type + "\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY");
+        }
+
+        static string Safe(string host) => Regex.Replace(host.ToLowerInvariant(), "[^a-z0-9.-]", "_");
+        public static ImageSource KeepIcon(string host, Stream png)
+        {
+            if (png == null) return null;
+            var m = new MemoryStream(); png.CopyTo(m); if (m.Length == 0) return null;
+            if (host != null) try { Directory.CreateDirectory(IconDir); File.WriteAllBytes(Path.Combine(IconDir, Safe(host) + ".png"), m.ToArray()); } catch { }
+            m.Position = 0; return Picture(m);
+        }
+        static ImageSource Picture(Stream s) { try { var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelWidth = 32; b.StreamSource = s; b.EndInit(); b.Freeze(); return b; } catch { return null; } }
+        public static ImageSource Picture(string file) { try { if (file != null && !file.EndsWith(".svg")) using (var f = File.OpenRead(file)) return Picture(f); } catch { } return null; }
+        public static ImageSource SavedIcon(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) && File.Exists(Path.Combine(IconDir, Safe(u.Host) + ".png")) ? Picture(Path.Combine(IconDir, Safe(u.Host) + ".png")) : null;
+
+        public static void Refresh()
+        {
+            var tabs = MainWindow.Me.Tabs.Where(t => t.Internal && t.Core != null && !t.Core.IsSuspended).ToList(); if (tabs.Count == 0) return;
+            var json = Store.Json.Serialize(State());
+            foreach (var t in tabs) try { t.Core.PostWebMessageAsJson(json); } catch { }
+        }
+
+        public static async void Message(Tab t, string json)
+        {
+            try
+            {
+                var m = Store.Json.Deserialize<Dictionary<string, object>>(json);
+                string S(string k) => m.TryGetValue(k, out var v) ? v as string : null;
+                var win = MainWindow.Me; var x = Extensions.Mine.FirstOrDefault(e => e.Id == S("id"));
+                switch (S("c"))
+                {
+                    case "set": Store.Set(S("k"), m["v"]); break;
+                    case "reset": Store.Reset(); break;
+                    case "go": win.Navigate(S("q")); break;
+                    case "open": win.Open(S("url"), true, t); break;
+                    case "default": System.Diagnostics.Process.Start("ms-settings:defaultapps"); break;
+                    case "folder": { var d = new System.Windows.Forms.FolderBrowserDialog { Description = "Where should Wisp save files?" }; if (d.ShowDialog() == System.Windows.Forms.DialogResult.OK) Store.Set("folder", d.SelectedPath); break; }
+                    case "import": Import(); break;
+                    case "unmark": Store.RemoveMark(S("url")); break;
+                    case "allow": Store.Allow(S("host"), false); break;
+                    case "ublock": if (Extensions.Blocker != null) win.Open($"chrome-extension://{Extensions.Blocker.Id}/dashboard.html", true, t); break;
+                    case "clear": if (Look.Ask(win, "Clear browsing data?", "This deletes your history, cookies and saved website files. You'll be signed out of websites. It can't be undone.", "Clear data")) { await Clear(true, true); } break;
+                    case "history": { var q = (S("q") ?? "").ToLowerInvariant(); var hit = Store.History.Where(h => q == "" || h.title.ToLowerInvariant().Contains(q) || h.url.ToLowerInvariant().Contains(q)).Take(300); t.Core?.PostWebMessageAsJson(Store.Json.Serialize(new { history = hit })); break; }
+                    case "forget": Store.Forget(S("url")); break;
+                    case "file": Downloads.Act(S("id"), S("do")); break;
+                    case "ext-on": if (x != null) await Extensions.Enable(x, (bool)m["v"]); break;
+                    case "ext-pin": if (x != null) Extensions.Pin(x, (bool)m["v"]); break;
+                    case "ext-options": if (x?.Options != null) win.Open($"chrome-extension://{x.Id}/{x.Options.TrimStart('/')}", true, t); break;
+                    case "ext-remove": if (x != null && Look.Ask(win, "Remove " + x.Name + "?", "The extension and its settings are deleted from Wisp.", "Remove")) await Extensions.Remove(x); break;
+                    case "ext-folder": { var d = new System.Windows.Forms.FolderBrowserDialog { Description = "Pick the extension's folder (the one with manifest.json in it)" }; if (d.ShowDialog() == System.Windows.Forms.DialogResult.OK) await win.AddExtension(null, d.SelectedPath); break; }
+                }
+            }
+            catch (Exception e) { App.Log(e); }
+        }
+
+        public static async System.Threading.Tasks.Task Clear(bool history, bool cookies)
+        {
+            if (history) Store.Forget(null);
+            var k = (CoreWebView2BrowsingDataKinds)0;
+            if (history) k |= CoreWebView2BrowsingDataKinds.BrowsingHistory | CoreWebView2BrowsingDataKinds.DownloadHistory | CoreWebView2BrowsingDataKinds.DiskCache;
+            if (cookies) k |= CoreWebView2BrowsingDataKinds.Cookies | CoreWebView2BrowsingDataKinds.LocalStorage | CoreWebView2BrowsingDataKinds.IndexedDb | CoreWebView2BrowsingDataKinds.CacheStorage | CoreWebView2BrowsingDataKinds.ServiceWorkers;
+            if (k != 0 && Engine.Profile != null) await Engine.Profile.ClearBrowsingDataAsync(k);
+            Refresh();
+        }
+
+        // Every browser can export bookmarks to the same kind of .html file
+        static void Import()
+        {
+            var d = new OpenFileDialog { Filter = "Bookmarks file|*.html;*.htm", Title = "Choose the bookmarks file you exported" }; if (d.ShowDialog() != true) return;
+            var found = Regex.Matches(File.ReadAllText(d.FileName), "<A[^>]*HREF=\"(https?://[^\"]+)\"[^>]*>(.*?)</A>", RegexOptions.IgnoreCase).Cast<Match>().Select(m => new Store.Mark { url = System.Net.WebUtility.HtmlDecode(m.Groups[1].Value), title = System.Net.WebUtility.HtmlDecode(Regex.Replace(m.Groups[2].Value, "<.*?>", "")) }).ToList();
+            Store.AddMarks(found); Look.Ask(MainWindow.Me, "Bookmarks imported", found.Count + " bookmarks were found in the file.", "OK", null);
+        }
+    }
+}

@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Wisp</title>
+<style>
+:root{--page:#FBFCFC;--soft:#EBF0F2;--ink:#1A2226;--muted:#526068;--line:rgba(20,40,50,.12);--off:#7C8E97;--accent:#0A6580;--on:#fff;color-scheme:light}
+:root[data-theme=dark]{--page:#1F2629;--soft:#2B3438;--ink:#E8EDEF;--muted:#A3B1B8;--line:rgba(255,255,255,.1);--off:#55646C;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:14px/1.4 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+button,input,select{font:inherit;color:inherit}
+button{border:0;background:none;border-radius:10px;cursor:pointer;padding:0}
+button:hover{background:rgba(120,145,155,.22)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+input{border:0;outline:0;background:none;min-width:0}
+input::placeholder{color:var(--muted);opacity:1}
+h1{font-size:26px;font-weight:600;margin:0}h2{font-size:19px;font-weight:600;margin:28px 0 4px}
+.note{margin-top:3px;font-size:13px;color:var(--muted)}
+.soft{background:var(--soft);height:38px;padding:0 16px;white-space:nowrap}
+#start{min-height:100vh;padding:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:36px}
+#clock{font-size:72px;line-height:1;font-weight:300;font-variant-numeric:tabular-nums}
+.find{display:flex;align-items:center;gap:14px;background:var(--soft);border-radius:16px}
+#start .find{width:100%;max-width:560px;height:56px;padding:0 20px}#start input{flex:1;font-size:17px;height:100%}
+.find:focus-within{box-shadow:0 0 0 2px var(--accent)}
+.pins{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;max-width:620px}
+.pin{width:96px;padding:14px 4px 12px;border-radius:14px;display:flex;flex-direction:column;align-items:center;gap:10px;font-size:13px}
+.pin span:last-child{max-width:88px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.face{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;color:#fff;font-size:17px;font-weight:600;flex:none;overflow:hidden}
+.face.pic{background:var(--soft)!important}.face img{width:24px;height:24px}
+.small{width:28px;height:28px;border-radius:8px;font-size:13px}.small img{width:18px;height:18px}
+.wrap{max-width:1000px;margin:0 auto;padding:32px 24px 64px;display:flex;flex-wrap:wrap;gap:24px 40px}
+.one{max-width:760px;display:block}
+nav{flex:1 1 200px;display:flex;flex-direction:column;gap:2px}nav h1{margin:0 0 16px 12px}
+nav button{height:40px;padding:0 12px;text-align:left}nav button[aria-pressed=true]{background:var(--soft);font-weight:600}
+.main{flex:999 1 460px;min-width:0}
+.main>.find,.one>.find{height:42px;border-radius:10px;padding:0 14px}.main .find input,.one .find input{flex:1;height:100%}
+.row{min-height:60px;padding:11px 0;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 24px;border-bottom:1px solid var(--line)}
+.row>.t{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}
+.sw{width:48px;height:36px;display:grid;place-items:center;flex:none}
+.sw i{width:38px;height:22px;border-radius:11px;background:var(--off);position:relative}
+.sw i:after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:8px;background:#fff;transition:left .15s}
+.sw[aria-checked=true] i{background:var(--accent)}.sw[aria-checked=true] i:after{left:19px;background:var(--on)}
+.seg{display:flex;gap:2px;padding:3px;border-radius:11px;background:var(--soft)}
+.seg button{height:32px;padding:0 13px;border-radius:8px}.seg button[aria-pressed=true]{background:var(--accent);color:var(--on)}
+.dots{display:flex;gap:4px}.dots button{width:36px;height:36px;border-radius:18px;display:grid;place-items:center}
+.dots i{width:22px;height:22px;border-radius:11px}.dots [aria-pressed=true] i{box-shadow:0 0 0 2px var(--page),0 0 0 4px var(--c)}
+select{height:38px;min-width:170px;padding:0 10px;border:0;border-radius:10px;background:var(--soft)}
+.head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px}
+.item{display:flex;align-items:center;gap:14px;min-height:52px;padding:6px 6px 6px 10px;border-radius:12px}
+.item:hover{background:var(--soft)}.item .go{flex:1;min-width:0;text-align:left;display:block;overflow:hidden}.item .go:hover{background:none}
+.item .go div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.time{color:var(--muted);font-size:13px;width:66px;flex:none}
+.x{height:36px;padding:0 12px;color:var(--muted);flex:none}
+.barr{height:4px;border-radius:2px;background:var(--line);margin-top:8px;overflow:hidden}.barr i{display:block;height:100%;background:var(--accent)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+let S = /*STATE*/null;
+const page = location.host, app = document.getElementById('app');
+const send = m => chrome.webview.postMessage(m);
+const ACC = { Teal:['#0A6580','#fff','#8AD3E8','#10252C'], Blue:['#2559B8','#fff','#A5C3FF','#0F1F3D'], Green:['#1D6E4B','#fff','#8FDDB5','#0D2A1C'], Orange:['#A8450F','#fff','#FFB68A','#351603'], Pink:['#A3285F','#fff','#FFA9CC','#3A0B20'], Grey:['#46545B','#fff','#C3CED3','#1A2226'] };
+
+function el(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) { if (v == null || v === false) continue; if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'style') e.style.cssText = v; else if (k === 'value') e.value = v; else e.setAttribute(k, v); }
+  e.append(...kids.flat().filter(k => k != null && k !== false)); return e;
+}
+const host = u => { try { return new URL(u).host } catch { return '' } };
+const nice = u => u.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
+function face(url, title, small) {
+  const h = host(url).replace(/^www\./, ''), n = h || title || '?', col = ['#A3385F','#B24A2C','#2F6BB0','#6A4FB3','#1F7A5A'][[...n].reduce((a, c) => a + c.charCodeAt(0), 0) % 5];
+  const f = el('span', { class: 'face' + (small ? ' small' : ''), style: 'background:' + col, 'aria-hidden': 'true' }, n[0].toUpperCase());
+  const i = new Image(); i.alt = ''; i.onload = () => { f.className += ' pic'; f.replaceChildren(i); }; i.src = '/icon/' + host(url); return f;
+}
+const on = (v, flip, name) => el('button', { class: 'sw', role: 'switch', 'aria-checked': String(v), 'aria-label': name, onclick: () => flip(!v) }, el('i'));
+
+const T = (key, name, note) => ({ kind: 'toggle', key, name, note });
+const C = (key, name, opts, note) => ({ kind: opts.length < 4 ? 'seg' : 'select', key, name, opts, note });
+const B = (name, label, msg, note) => ({ kind: 'button', name, label, msg, note });
+const K = (name, keys) => ({ kind: 'keys', name, keys });
+const pages = () => [
+  ['Look', [C('theme','Theme',['Light','Dark','Match Windows']), { kind:'color', key:'accent', name:'Accent color' }, C('layout','Tab layout',['Two rows','One bar','Side']), C('size','Toolbar size',['Normal','Compact']), T('marks','Show the bookmarks bar'), T('homeBtn','Show a home button'), T('darkSites','Ask websites to use dark mode too','Only works on sites that have a dark mode.'), C('zoom','Website zoom',['80%','90%','100%','110%','125%','150%']), T('motion','Animations','Websites follow this after you restart Wisp.')]],
+  ['Start page', [C('open','When Wisp opens',['Start page','Last tabs']), T('pins','Show shortcuts','Your bookmarks show up here.'), T('clock','Show a clock'), T('clock24','Use 24-hour time')]],
+  ['Search', [C('engine','Search engine',['Google','DuckDuckGo','Bing','Brave Search','Startpage']), T('suggest','Show search suggestions','Sends what you type to the search engine as you type it.'), T('fromHistory','Suggest sites from history and bookmarks')]],
+  ['Tabs', [T('sleep','Put unused tabs to sleep','Sleeping tabs use less memory and wake up when you click them.'), C('sleepAfter','Sleep after',['5 minutes','15 minutes','30 minutes','1 hour']), T('sound','Keep tabs awake while they play sound'), T('nextTo','Open new tabs next to the current one'), T('switchTo','Switch to tabs I open with Ctrl or the middle button'), T('warn','Ask before closing several tabs')]],
+  ['Ad blocking', [T('block','uBlock Origin Lite', S.blocker ? 'Blocks ads and trackers on every site. Version ' + S.blocker + '.' : 'Still starting.'), C('strength','Strength',['Basic','Optimal','Complete'],'Complete blocks the most, but can break some sites.'), T('cookies','Hide cookie banners'), T('popups','Block pop-ups'), ...S.allowed.map(h => ({ kind:'button', name:h, label:'Block ads here again', msg:{ c:'allow', host:h }, note:'Ads are allowed on this site.' })), B('More uBlock settings','Open',{ c:'ublock' },'Filter lists and your own rules.')]],
+  ['Privacy', [C('tracking','Tracking protection',['Basic','Balanced','Strict']), T('clear','Clear history when Wisp closes'), T('clearCookies','Sign out of sites when Wisp closes'), T('passwords','Offer to save passwords'), T('autofill','Fill in forms for me'), C('camera','Camera and microphone',['Ask','Block']), C('location','Location',['Ask','Block']), C('notify','Notifications',['Ask','Block']), B('Browsing data','Clear data',{ c:'clear' })]],
+  ['Performance', [C('memory','Memory saver',['Off','Balanced','Maximum'],'Balanced pauses sleeping tabs and unloads them after a while. Maximum unloads them right away, so they reload when you come back.'), T('gpu','Use the graphics card','Makes video and scrolling smoother. Restart Wisp after changing this.'), T('showMemory','Show memory use in the menu')]],
+  ['Downloads', [B('Save files to','Choose folder',{ c:'folder' }, S.folder), T('askSave','Ask where to save each file'), T('showDone','Tell me when a download finishes')]],
+  ['Shortcuts', [K('New tab','Ctrl+T'), K('Close tab','Ctrl+W'), K('Bring back a closed tab','Ctrl+Shift+T'), K('Next tab','Ctrl+Tab'), K('Go to the address bar','Ctrl+L'), K('Bookmark this page','Ctrl+D'), K('Find on the page','Ctrl+F'), K('New private window','Ctrl+Shift+N'), K('Full screen','F11')]],
+  ['About', [{ kind:'keys', name:'Wisp', keys:'Version ' + S.version }, B('Default browser','Open Windows settings',{ c:'default' },'Pick Wisp there to open links with it.'), B('Bookmarks from another browser','Import file',{ c:'import' },'Export them there as an .html file first.'), B('Put every setting back to normal','Reset settings',{ c:'reset' },'Keeps your bookmarks and history.')]]
+];
+let tab = decodeURIComponent(location.hash.slice(1)) || 'Look', q = '';
+
+function control(r) {
+  const v = S.settings[r.key], set = v => send({ c: 'set', k: r.key, v });
+  if (r.kind === 'toggle') return on(v, set, r.name);
+  if (r.kind === 'seg') return el('div', { class: 'seg', role: 'group', 'aria-label': r.name }, r.opts.map(o => el('button', { 'aria-pressed': String(o === v), onclick: () => set(o) }, o)));
+  if (r.kind === 'select') { const s = el('select', { 'aria-label': r.name, onchange: e => set(e.target.value) }, r.opts.map(o => el('option', {}, o))); s.value = v; return s; }
+  if (r.kind === 'color') return el('div', { class: 'dots', role: 'group', 'aria-label': r.name }, Object.keys(ACC).map(o => { const c = ACC[o][S.dark ? 2 : 0]; return el('button', { 'aria-pressed': String(o === v), 'aria-label': o, title: o, onclick: () => set(o) }, el('i', { style: `background:${c};--c:${c}` })); }));
+  if (r.kind === 'button') return el('button', { class: 'soft', onclick: () => send(r.msg) }, r.label);
+  return el('span', { style: 'color:var(--muted)' }, r.keys);
+}
+function settings() {
+  document.title = 'Settings';
+  const all = pages(), low = q.trim().toLowerCase(); if (!all.some(p => p[0] === tab)) tab = 'Look';
+  const show = low ? all.map(([n, r]) => [n, r.filter(x => (n + ' ' + x.name + ' ' + (x.note || '')).toLowerCase().includes(low))]).filter(p => p[1].length) : all.filter(p => p[0] === tab);
+  return el('div', { class: 'wrap' },
+    el('nav', {}, el('h1', {}, 'Settings'), all.map(([n]) => el('button', { 'aria-pressed': String(!low && n === tab), onclick: () => { tab = n; q = ''; draw(); scrollTo(0, 0); } }, n))),
+    el('div', { class: 'main' }, finder('Find a setting', () => draw()),
+      show.map(([n, rows]) => [el('h2', {}, n), rows.map(r => el('div', { class: 'row' }, el('div', { class: 't' }, r.name, r.note && el('div', { class: 'note' }, r.note)), control(r)))]).flat(2),
+      !show.length && el('p', { style: 'color:var(--muted);margin:28px 0' }, 'No setting matches that. Try a shorter word.')));
+}
+function finder(text, change) { return el('div', { class: 'find' }, el('input', { id: 'q', 'aria-label': text, placeholder: text, value: q, spellcheck: 'false', oninput: e => { q = e.target.value; change(); } })); }
+
+function start() {
+  document.title = 'New tab';
+  const now = new Date(), time = now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: !S.settings.clock24 }).replace(/\s?[AP]M$/i, '');
+  const box = el('input', { id: 'q', 'aria-label': 'Search the web', placeholder: S.isPrivate ? 'Search privately' : 'Search the web', value: q, spellcheck: 'false', autocomplete: 'off', oninput: e => q = e.target.value });
+  const form = el('form', { class: 'find', onsubmit: e => { e.preventDefault(); if (box.value.trim()) send({ c: 'go', q: box.value }); } });
+  form.innerHTML = '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" style="flex:none"><circle cx="9" cy="9" r="5.5"/><path d="M13.2 13.2 17 17"/></svg>'; form.append(box);
+  const pins = S.settings.pins && S.marks.length ? el('div', { class: 'pins' }, S.marks.slice(0, 12).map(m => el('button', { class: 'pin', title: m.url, onclick: () => send({ c: 'go', q: m.url }) }, face(m.url, m.title), el('span', {}, m.title)))) : null;
+  return el('div', { id: 'start' }, S.settings.clock && el('div', { id: 'clock' }, time), form, pins, S.isPrivate && el('p', { style: 'margin:0;max-width:46ch;text-align:center;color:var(--muted)' }, 'Wisp forgets this window’s history, cookies and logins when you close it. Files you download stay, and websites and your internet provider can still see what you visit.'));
+}
+
+let past = null;
+function history_() {
+  document.title = 'History';
+  if (!past) { send({ c: 'history', q }); return el('div'); }
+  let day = '';
+  return el('div', { class: 'wrap one' }, el('div', { class: 'head' }, el('h1', {}, 'History'), el('button', { class: 'soft', onclick: () => send({ c: 'clear' }) }, 'Clear data')), finder('Search history', () => send({ c: 'history', q })),
+    past.map(h => { const d = new Date(h.time), n = d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }), head = n !== day && el('h2', {}, day = n);
+      return [head, el('div', { class: 'item' }, el('span', { class: 'time' }, d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })), face(h.url, h.title, 1), el('button', { class: 'go', title: h.url, onclick: () => send({ c: 'open', url: h.url }) }, el('div', {}, h.title), el('div', { class: 'note' }, nice(h.url))), el('button', { class: 'x', 'aria-label': 'Remove ' + h.title, onclick: () => { send({ c: 'forget', url: h.url }); past = past.filter(x => x !== h); draw(); } }, 'Remove'))]; }).flat(),
+    !past.length && empty(q ? 'Nothing in your history matches that.' : 'Sites you visit show up here.'));
+}
+const empty = t => el('p', { style: 'color:var(--muted);margin:28px 0' }, t);
+function bookmarks() {
+  document.title = 'Bookmarks'; const low = q.toLowerCase(), list = S.marks.filter(m => (m.title + m.url).toLowerCase().includes(low));
+  return el('div', { class: 'wrap one' }, el('div', { class: 'head' }, el('h1', {}, 'Bookmarks'), el('button', { class: 'soft', onclick: () => send({ c: 'import' }) }, 'Import file')), finder('Search bookmarks', () => draw()), el('div', { style: 'height:16px' }),
+    list.map(m => el('div', { class: 'item' }, face(m.url, m.title, 1), el('button', { class: 'go', title: m.url, onclick: () => send({ c: 'open', url: m.url }) }, el('div', {}, m.title), el('div', { class: 'note' }, nice(m.url))), el('button', { class: 'x', 'aria-label': 'Remove ' + m.title, onclick: () => send({ c: 'unmark', url: m.url }) }, 'Remove'))),
+    !list.length && empty(S.marks.length ? 'No bookmark matches that.' : 'Click the star in the address bar to save a site here.'));
+}
+const size = n => n > 1e9 ? (n / 1e9).toFixed(1) + ' GB' : n > 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.ceil(n / 1e3) + ' KB';
+function downloads() {
+  document.title = 'Downloads';
+  return el('div', { class: 'wrap one' }, el('div', { class: 'head' }, el('h1', {}, 'Downloads')),
+    S.downloads.map(d => { const act = (label, what) => el('button', { class: 'x', onclick: () => send({ c: 'file', id: d.id, do: what }) }, label);
+      return el('div', { class: 'item' }, el('div', { class: 'go' }, el('div', {}, d.name), el('div', { class: 'note' }, d.state === 'going' ? size(d.got) + (d.total > 0 ? ' of ' + size(d.total) : '') : d.state === 'done' ? size(d.got) + ' from ' + d.site : 'Stopped'), d.state === 'going' && d.total > 0 && el('div', { class: 'barr' }, el('i', { style: `width:${100 * d.got / d.total}%` }))),
+        d.state === 'going' ? act('Stop', 'stop') : [d.state === 'done' && act('Open', 'open'), d.state === 'done' && act('Show in folder', 'show'), act('Remove', 'forget')]); }),
+    !S.downloads.length && empty('Files you download show up here until you close Wisp. They’re saved in ' + S.folder + '.'));
+}
+function extensions() {
+  document.title = 'Extensions';
+  return el('div', { class: 'wrap one' }, el('div', { class: 'head' }, el('h1', {}, 'Extensions'), !S.isPrivate && el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, el('button', { class: 'soft', onclick: () => send({ c: 'ext-folder' }) }, 'Add from a folder'), el('button', { class: 'soft', style: 'background:var(--accent);color:var(--on)', onclick: () => send({ c: 'open', url: 'https://chromewebstore.google.com/category/extensions' }) }, 'Open Chrome Web Store'))),
+    el('p', { style: 'color:var(--muted);margin:0 0 12px;max-width:62ch' }, S.isPrivate ? 'Your extensions stay off in private windows. Ad blocking still works.' : 'Open an extension in the Chrome Web Store, then click “Add to Wisp” next to the address bar. Most work, but ones that depend on Chrome’s own menus or side panel may not.'),
+    S.extensions.map(x => { const f = el('span', { class: 'face pic' }, x.icon ? el('img', { src: '/ext/' + x.id, alt: '' }) : ''); return el('div', { class: 'row' }, f, el('div', { class: 't' }, x.name, el('div', { class: 'note' }, x.about), el('div', { style: 'display:flex;flex-wrap:wrap;margin:6px 0 0 -12px' }, el('button', { class: 'x', 'aria-pressed': String(x.pinned), onclick: () => send({ c: 'ext-pin', id: x.id, v: !x.pinned }) }, x.pinned ? 'Hide from toolbar' : 'Show in toolbar'), x.options && el('button', { class: 'x', onclick: () => send({ c: 'ext-options', id: x.id }) }, 'Options'), el('button', { class: 'x', onclick: () => send({ c: 'ext-remove', id: x.id }) }, 'Remove'))), on(x.on, v => send({ c: 'ext-on', id: x.id, v }), x.name)); }),
+    !S.extensions.length && !S.isPrivate && empty('You haven’t added any extensions yet. uBlock Origin Lite is built in.'));
+}
+
+const views = { start, settings, history: history_, bookmarks, downloads, extensions };
+function draw() {
+  const a = ACC[S.settings.accent] || ACC.Teal, root = document.documentElement; root.dataset.theme = S.dark ? 'dark' : 'light'; root.style.setProperty('--accent', a[S.dark ? 2 : 0]); root.style.setProperty('--on', a[S.dark ? 3 : 1]);
+  // Redrawing keeps the keyboard where it was
+  const f = document.activeElement, all = () => [...app.querySelectorAll('button,input,select')], at = f && f !== document.body ? all().indexOf(f) : -1, sel = f && f.id === 'q' ? [f.selectionStart, f.selectionEnd] : null;
+  app.replaceChildren((views[page] || (() => el('div', { class: 'wrap one' }, el('h1', {}, 'There’s no page here'))))());
+  if (at >= 0) { const e = sel ? document.getElementById('q') : all()[at]; if (e) { e.focus({ preventScroll: true }); if (sel) e.setSelectionRange(...sel); } }
+}
+chrome.webview.addEventListener('message', e => { if (e.data.history) past = e.data.history; else { S = e.data; if (page === 'history') return send({ c: 'history', q }), draw(); } draw(); });
+if (page === 'start') setInterval(() => { if (S.settings.clock && !document.hidden) { const c = document.getElementById('clock'), n = start().querySelector('#clock'); if (c && n) c.textContent = n.textContent; } }, 5000);
+addEventListener('hashchange', () => { tab = decodeURIComponent(location.hash.slice(1)) || tab; q = ''; draw(); });
+draw();
+</script>
+</body>
+</html>

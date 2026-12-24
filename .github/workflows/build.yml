@@ -1,0 +1,46 @@
+name: Build Wisp
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env: { WISP_VERSION: 0.1.0 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: uBlockOrigin/uBOL-home
+          ref: 1fa52935f7f2c05f6940652bbd65f665275aab63
+          path: ubol
+          sparse-checkout: chromium
+      - name: Build
+        shell: pwsh
+        run: |
+          dotnet build Wisp.csproj -c Release -p:Version=$env:WISP_VERSION -o app; if ($LASTEXITCODE) { exit 1 }
+          Remove-Item -Recurse -Force obj
+          dotnet build Wisp.csproj -c Release -p:Version=$env:WISP_VERSION -p:SelfTest=true -o test; if ($LASTEXITCODE) { exit 1 }
+          foreach ($d in 'app','test') { Copy-Item -Recurse ubol/chromium $d/ublock; Remove-Item $d/ublock/log.txt -ErrorAction Ignore }
+          Get-ChildItem app | Format-Table Name,Length
+      - name: Try it out
+        shell: pwsh
+        run: |
+          $env:WISP_TEST = "$pwd\shots"; New-Item -ItemType Directory shots | Out-Null
+          $p = Start-Process test/Wisp.exe -PassThru
+          if (-not $p.WaitForExit(360000)) { 'TIMED OUT' | Add-Content shots/log.txt; Stop-Process -Name Wisp -Force }
+          Copy-Item "$env:TEMP\wisp-selftest\errors.txt" shots/errors.txt -ErrorAction Ignore
+          Get-WinEvent -FilterHashtable @{LogName='Application';ProviderName='.NET Runtime'} -MaxEvents 3 -ErrorAction Ignore | ForEach-Object Message | Set-Content shots/crash.txt
+          Get-Content shots/log.txt, shots/errors.txt, shots/crash.txt -ErrorAction Ignore
+      - name: Make the installer
+        shell: pwsh
+        run: |
+          if (-not (Test-Path 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe')) { choco install innosetup -y --no-progress }
+          & 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe' /Q installer\wisp.iss; if ($LASTEXITCODE) { exit 1 }
+          Get-Item out/* | Format-Table Name,Length
+      - uses: actions/upload-artifact@v4
+        with: { name: Wisp-Setup, path: out/Wisp-Setup.exe }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: test-results, path: shots }

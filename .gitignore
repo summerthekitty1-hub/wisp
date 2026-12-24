@@ -1,0 +1,8 @@
+bin/
+obj/
+app/
+test/
+out/
+shots/
+ubol/
+.vs/

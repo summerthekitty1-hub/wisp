@@ -1,0 +1,565 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Net.Http;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Shell;
+using System.Windows.Threading;
+using Microsoft.Win32;
+using I = Wisp.Look.Icons;
+
+namespace Wisp
+{
+    partial class MainWindow : Window
+    {
+        public static MainWindow Me;
+        public readonly List<Tab> Tabs = new List<Tab>();
+        readonly Stack<Store.OpenTab> closed = new Stack<Store.OpenTab>();
+        public Tab Current;
+        public readonly Grid Views = new Grid { ClipToBounds = true };
+
+        readonly Grid root = new Grid(), content = new Grid();
+        readonly Border topRow = new Border(), toolRow = new Border(), markRow = new Border(), sideCol = new Border();
+        readonly TabStrip strip = new TabStrip();
+        readonly StackPanel sideTabs = new StackPanel();
+        readonly TextBox address = new TextBox { FontSize = 14 };
+        readonly TextBlock hint = Look.Text("Search or type an address", 14, "Muted");
+        readonly Button back, forward, reload, home, star, shield, menu, download, puzzle, addExt, min, max, shut;
+        readonly StackPanel left = new StackPanel { Orientation = Orientation.Horizontal }, right = new StackPanel { Orientation = Orientation.Horizontal }, pins = new StackPanel { Orientation = Orientation.Horizontal }, captions = new StackPanel { Orientation = Orientation.Horizontal };
+        readonly Border addressBox = new Border { CornerRadius = new CornerRadius(10), Height = 36 };
+        readonly DispatcherTimer sleeper = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+        readonly string[] startLinks;
+        readonly List<Popup> cards = new List<Popup>();
+        bool typing, full, closing;
+        WindowState before;
+
+        bool Bar => Store.Str("layout") == "One bar";
+        bool Side => Store.Str("layout") == "Side";
+
+        public MainWindow(string[] links)
+        {
+            Me = this; startLinks = links;
+            Title = "Wisp"; FontFamily = App.Font; FontSize = 14; MinWidth = 480; MinHeight = 320; UseLayoutRounding = true;
+            Icon = BitmapFrame.Create(new Uri("pack://application:,,,/Wisp;component/wisp.ico"));
+            this.Res(BackgroundProperty, "Bar").Res(ForegroundProperty, "Ink");
+            var spot = Store.Private ? null : Store.Read<Store.Spot>("window.json");
+            Width = Math.Min(1280, SystemParameters.WorkArea.Width * .9); Height = Math.Min(840, SystemParameters.WorkArea.Height * .9); WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            if (spot != null && spot.w > 300 && spot.x + 100 < SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth && spot.x + spot.w > SystemParameters.VirtualScreenLeft + 100 && spot.y >= SystemParameters.VirtualScreenTop - 10 && spot.y + 60 < SystemParameters.VirtualScreenTop + SystemParameters.VirtualScreenHeight)
+            { WindowStartupLocation = WindowStartupLocation.Manual; Left = spot.x; Top = spot.y; Width = spot.w; Height = spot.h; if (spot.max) WindowState = WindowState.Maximized; }
+
+            back = Look.Button(Look.Icon(I.Back), "Back (Alt+Left)", () => Current?.Core?.GoBack());
+            forward = Look.Button(Look.Icon(I.Forward), "Forward (Alt+Right)", () => Current?.Core?.GoForward());
+            reload = Look.Button(Look.Icon(I.Reload), "Reload (Ctrl+R)", Reload);
+            home = Look.Button(Look.Icon(I.Home), "Start page", () => Current?.Go(Pages.Start));
+            star = Look.Button(Look.Icon(I.Star, 16), "Bookmark this page (Ctrl+D)", Star, 30, 30);
+            shield = Look.Button(Look.Icon(I.Shield), "uBlock Origin Lite", ShieldCard);
+            puzzle = Look.Button(Look.Icon(I.Puzzle), "Extensions", ExtensionsCard);
+            download = Look.Button(Look.Icon(I.Down), "Downloads (Ctrl+J)", () => OpenOwn("downloads")); download.Visibility = Visibility.Collapsed;
+            menu = Look.Button(Look.Icon(I.Menu), "Menu", MenuCard);
+            addExt = Look.Button(Look.Text("Add to Wisp", 14, "OnAccent"), "Add this extension to Wisp", async () => await AddExtension(Extensions.StoreId(Current?.Url), null), double.NaN, 34); addExt.Padding = new Thickness(12, 0, 12, 0); addExt.Margin = new Thickness(6, 0, 6, 0); addExt.SetResourceReference(BackgroundProperty, "Accent"); addExt.Visibility = Visibility.Collapsed;
+            min = Look.Button(Look.Icon(I.Min, 10, null, 11), "Minimize", () => WindowState = WindowState.Minimized, 46, 36, "Caption");
+            max = Look.Button(Look.Icon(I.Max, 10, null, 11), "Maximize", () => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized, 46, 36, "Caption");
+            shut = Look.Button(Look.Icon(I.X, 10, null, 11), "Close", Close, 46, 36, "Caption"); shut.Tag = "close";
+            foreach (var b in new[] { min, max, shut }) { b.Focusable = false; captions.Children.Add(b); }
+            foreach (var b in new[] { back, forward, reload, home }) left.Children.Add(b);
+            foreach (var b in new UIElement[] { addExt, pins, puzzle, shield, download, menu }) right.Children.Add(b);
+            left.VerticalAlignment = right.VerticalAlignment = pins.VerticalAlignment = VerticalAlignment.Center; captions.VerticalAlignment = VerticalAlignment.Top;
+
+            address.SetResourceReference(StyleProperty, "Plain"); AutomationProperties.SetName(address, "Search or type an address");
+            hint.IsHitTestVisible = false; hint.Margin = new Thickness(3, 0, 0, 0);
+            address.TextChanged += (s, e) => { hint.Visibility = address.Text == "" ? Visibility.Visible : Visibility.Collapsed; if (typing) Suggest(); };
+            address.PreviewMouseLeftButtonDown += (s, e) => { if (!address.IsKeyboardFocusWithin) { address.Focus(); e.Handled = true; } };
+            address.GotKeyboardFocus += (s, e) => { CloseCards(); if (Current != null) address.Text = Shown(Current.Url, true); address.SelectAll(); typing = true; };
+            address.LostKeyboardFocus += (s, e) => { typing = false; HideTips(); ShowAddress(); };
+            address.PreviewKeyDown += AddressKey;
+
+            for (var i = 0; i < 4; i++) root.RowDefinitions.Add(new RowDefinition { Height = i == 3 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
+            Grid.SetRow(toolRow, 1); Grid.SetRow(markRow, 2); Grid.SetRow(content, 3);
+            foreach (var e in new UIElement[] { topRow, toolRow, markRow, content }) root.Children.Add(e);
+            content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); content.ColumnDefinitions.Add(new ColumnDefinition());
+            Grid.SetColumn(Views, 1); Views.Res(Panel.BackgroundProperty, "Page"); content.Children.Add(sideCol); content.Children.Add(Views);
+            toolRow.Res(Border.BackgroundProperty, "Page"); markRow.Res(Border.BackgroundProperty, "Page"); topRow.Background = Brushes.Transparent;
+            Content = root;
+
+            Chrome(); Arrange(); ExtensionButtons();
+            Store.Changed += SettingChanged; Extensions.Changed += () => { ExtensionButtons(); Pages.Refresh(); };
+            SystemEvents.UserPreferenceChanged += Theme;
+            sleeper.Tick += async (s, e) => await SleepOld(); sleeper.Start();
+            StateChanged += (s, e) => Maximized(); PreviewKeyDown += Keys; Loaded += async (s, e) => await Begin(); Closing += Leaving;
+            Deactivated += (s, e) => CloseCards();
+        }
+
+        void Theme(object s, UserPreferenceChangedEventArgs e) { if (e.Category == UserPreferenceCategory.General) Dispatcher.BeginInvoke(new Action(() => { if (Store.Str("theme") == "Match Windows") SettingChanged("theme"); })); }
+
+        void Chrome()
+        {
+            WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = Store.Str("size") == "Compact" ? 42 : 50, CornerRadius = new CornerRadius(0), GlassFrameThickness = new Thickness(0, 0, 0, 1), NonClientFrameEdges = NonClientFrameEdges.Left | NonClientFrameEdges.Right | NonClientFrameEdges.Bottom, ResizeBorderThickness = new Thickness(6), UseAeroCaptionButtons = false });
+        }
+
+        protected override void OnSourceInitialized(EventArgs e) { base.OnSourceInitialized(e); Frame(); Maximized(); }
+        void Frame()
+        {
+            var h = new WindowInteropHelper(this).Handle; if (h == IntPtr.Zero) return;
+            var dark = Look.Dark ? 1 : 0; Native.DwmSetWindowAttribute(h, 20, ref dark, 4);
+            var c = Look.Dark ? 0x342D29 : 0xCFC7C2; Native.DwmSetWindowAttribute(h, 34, ref c, 4);
+        }
+        void Maximized()
+        {
+            root.Margin = new Thickness(0, WindowState == WindowState.Maximized && !full ? 7 : 0, 0, 0);
+            max.Content = Look.Icon(WindowState == WindowState.Maximized ? I.Restore : I.Max, 10, null, 11);
+            if (Current?.Core != null) Current.Core.MemoryUsageTargetLevel = WindowState == WindowState.Minimized && !Current.Playing ? Microsoft.Web.WebView2.Core.CoreWebView2MemoryUsageTargetLevel.Low : Microsoft.Web.WebView2.Core.CoreWebView2MemoryUsageTargetLevel.Normal;
+        }
+
+        async Task Begin()
+        {
+            try { await Engine.Start(); }
+            catch (Exception e) { App.Log(e); Look.Ask(this, "Wisp couldn't start its web engine", e.Message, "Close", null); Application.Current.Shutdown(); return; }
+            var old = Store.Private ? null : Store.Read<List<Store.OpenTab>>("tabs.json");
+            if (startLinks.Length > 0) OpenLinks(startLinks);
+            else if (Store.Str("open") == "Last tabs" && old != null && old.Count > 0)
+            {
+                foreach (var o in old) Add(new Tab { Title = o.title, Url = o.url, Asleep = !o.active, Icon = Pages.SavedIcon(o.url) }, Tabs.Count);
+                Show(Tabs[Math.Max(0, old.FindIndex(o => o.active))]);
+            }
+            else Open(Pages.Start, true, null);
+#if SELFTEST
+            if (Environment.GetEnvironmentVariable("WISP_TEST") is string to && !Store.Private) _ = Check(to);
+#endif
+            for (var i = 0; i < 200 && Extensions.Blocker == null; i++) await Task.Delay(100);
+            await Extensions.ApplyBlocker();
+            await Task.Delay(20000); await Extensions.CheckUpdates();
+        }
+        public void OpenLinks(string[] links)
+        {
+            if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal; Activate();
+            foreach (var l in links) Open(File.Exists(l) ? new Uri(Path.GetFullPath(l)).AbsoluteUri : Address(l, out _), true, null);
+        }
+        public void EngineDied()
+        {
+            foreach (var t in Tabs) { t.Unload(); t.Asleep = t != Current; }
+            Engine.Profile = null; Dispatcher.BeginInvoke(new Action(async () => { try { await Engine.Start(); Current?.Wake(); } catch (Exception e) { App.Log(e); } }));
+        }
+
+        // ---------- tabs ----------
+        public Tab Open(string url, bool front, Tab from)
+        {
+            var t = new Tab(); var at = from != null && Tabs.Contains(from) && (url == null || Store.On("nextTo")) ? Tabs.IndexOf(from) + 1 : Tabs.Count;
+            if (url != null) t.Url = url;
+            Add(t, at); if (front) Show(t);
+            if (url != null) t.Go(url);
+            if (front && url == Pages.Start) { address.Focus(); address.SelectAll(); }
+            return t;
+        }
+        void Add(Tab t, int at) { Tabs.Insert(at, t); t.Changed += TabChanged; Draw(); }
+
+        public void Show(Tab t)
+        {
+            if (t == null) return;
+            var old = Current; Current = t; if (old != null && old != t) old.Hide();
+            CloseCards(); if (t.View != null || t.Asleep) t.Wake();
+            typing = false; Draw(); Update();
+            if (address.IsKeyboardFocusWithin && !t.Internal) t.View?.Focus();
+        }
+
+        public void Close(Tab t)
+        {
+            var i = Tabs.IndexOf(t); if (i < 0) return;
+            if (!Store.Private && !t.Url.StartsWith(Pages.Start)) closed.Push(new Store.OpenTab { title = t.Title, url = t.Url });
+            Tabs.RemoveAt(i); t.Changed -= TabChanged; t.Unload();
+            if (Tabs.Count == 0) { Current = null; Close(); return; }
+            if (Current == t) { Current = null; Show(Tabs[Math.Min(i, Tabs.Count - 1)]); } else Draw();
+        }
+        void CloseMany(List<Tab> list) { if (list.Count > 1 && Store.On("warn") && !Look.Ask(this, "Close " + list.Count + " tabs?", "You can bring them back one at a time with Ctrl+Shift+T.", "Close tabs")) return; foreach (var t in list) Close(t); }
+        void Reopen() { if (closed.Count > 0) Open(closed.Pop().url, true, null); }
+        void Step(int by) { if (Tabs.Count > 1) Show(Tabs[(Tabs.IndexOf(Current) + by + Tabs.Count) % Tabs.Count]); }
+
+        async Task SleepOld()
+        {
+            if (!Store.On("sleep")) return;
+            var s = Store.Str("sleepAfter"); var minutes = s.StartsWith("1 h") ? 60 : int.Parse(s.Split(' ')[0]); var memory = Store.Str("memory");
+            foreach (var t in Tabs.ToList().Where(x => x != Current && x.View != null))
+            {
+                var idle = (DateTime.UtcNow - t.Left).TotalMinutes; if (idle < minutes) continue;
+                await t.Sleep(memory == "Maximum" || memory == "Balanced" && idle > minutes * 4);
+            }
+        }
+
+        void TabChanged(Tab t) { Draw(); if (t == Current) Update(); }
+
+        bool queued;
+        void Draw() { if (queued) return; queued = true; Dispatcher.BeginInvoke(new Action(() => { queued = false; DrawNow(); }), DispatcherPriority.Render); }
+        void DrawNow()
+        {
+            if (addressBox.Parent is Panel p && Bar) p.Children.Remove(addressBox);
+            strip.Children.Clear(); sideTabs.Children.Clear();
+            foreach (var t in Tabs)
+            {
+                var e = t == Current && Bar ? BarTab(t) : TabItem(t);
+                if (Side) sideTabs.Children.Add(e); else { strip.Children.Add(e); if (t == Current) strip.Current = e; }
+            }
+            var plus = Look.Button(Side ? SideNew() : (object)Look.Icon(I.Plus), "New tab (Ctrl+T)", () => Open(Pages.Start, true, null), Side ? double.NaN : 36, Side ? 40 : 36);
+            if (Side) { plus.HorizontalContentAlignment = HorizontalAlignment.Left; plus.Padding = new Thickness(10, 0, 0, 0); sideTabs.Children.Add(plus); } else strip.Children.Add(plus);
+            strip.Wide = Bar; strip.InvalidateMeasure();
+            Title = Current == null ? "Wisp" : Current.Title + " - Wisp";
+        }
+        object SideNew() { var s = new StackPanel { Orientation = Orientation.Horizontal }; s.Children.Add(Look.Icon(I.Plus)); var t = Look.Text("New tab", 14, "Muted"); t.Margin = new Thickness(10, 0, 0, 0); s.Children.Add(t); return s; }
+
+        FrameworkElement Face(Tab t)
+        {
+            if (t.Icon != null) return new Image { Source = t.Icon, Width = 16, Height = 16 };
+            var own = t.Internal; var name = own ? (t.Url.StartsWith(Pages.Start) ? "+" : t.Title) : t.Host ?? t.Title; name = Regex.Replace(name ?? "", "^www\\.", "");
+            var l = Look.Text(name == "" ? "?" : name.Substring(0, 1).ToUpperInvariant(), 11, "Ink", FontWeights.SemiBold); l.Foreground = Brushes.White; l.HorizontalAlignment = HorizontalAlignment.Center;
+            var colors = new[] { "#A3385F", "#B24A2C", "#2F6BB0", "#6A4FB3", "#1F7A5A" };
+            return new Border { Width = 18, Height = 18, CornerRadius = new CornerRadius(5), Background = new SolidColorBrush(Look.Hex(own ? "#5F737D" : colors[name.Sum(c => c) % 5])), Child = l };
+        }
+
+        FrameworkElement TabItem(Tab t)
+        {
+            var on = t == Current; var g = new DockPanel { Margin = new Thickness(12, 0, 6, 0), LastChildFill = true };
+            var face = Face(t); face.Margin = new Thickness(0, 0, 10, 0); face.Opacity = t.Loading ? .45 : 1; g.Children.Add(face);
+            var x = Look.Button(Look.Icon(I.Close, 11, null, 12), "Close tab (Ctrl+W)", () => Close(t), 24, 24); DockPanel.SetDock(x, Dock.Right); g.Children.Add(x);
+            x.Visibility = Visibility.Collapsed; x.Focusable = false;
+            if (t.Playing || t.Muted) { var s = Look.Button(Look.Icon(t.Muted ? I.Mute : I.Sound, 15), t.Muted ? "Unmute tab" : "Mute tab", () => Mute(t), 24, 24); s.Focusable = false; DockPanel.SetDock(s, Dock.Right); g.Children.Add(s); }
+            g.Children.Add(Look.Text(t.Internal && t.Url.StartsWith(Pages.Start) ? "New tab" : t.Title));
+            var b = new Border { Height = Side ? 40 : Store.Str("size") == "Compact" ? 32 : 38, CornerRadius = new CornerRadius(10), Child = g, Opacity = t.Asleep ? .7 : 1, ToolTip = t.Asleep ? t.Title + "\nAsleep to save memory" : t.Title, Margin = new Thickness(0, 0, 0, Side ? 4 : 0) };
+            if (on) b.SetResourceReference(Border.BackgroundProperty, "Page"); else b.Background = Brushes.Transparent;
+            b.MouseEnter += (s, e) => { x.Visibility = Visibility.Visible; if (!on) b.SetResourceReference(Border.BackgroundProperty, "Hover"); };
+            b.MouseLeave += (s, e) => { x.Visibility = Visibility.Collapsed; if (!on) b.Background = Brushes.Transparent; };
+            AutomationProperties.SetName(b, t.Title); Handle(b, t); return b;
+        }
+
+        FrameworkElement BarTab(Tab t)
+        {
+            var g = new DockPanel(); var b = new Border { Height = Store.Str("size") == "Compact" ? 34 : 38, Child = g };
+            if (addressBox.Parent is Panel p) p.Children.Remove(addressBox);
+            addressBox.Margin = new Thickness(0); addressBox.MaxWidth = double.PositiveInfinity; g.Children.Add(addressBox); WindowChrome.SetIsHitTestVisibleInChrome(b, true);
+            b.MouseDown += (s, e) => { if (e.ChangedButton == MouseButton.Middle) { e.Handled = true; Close(t); } };
+            return b;
+        }
+
+        Tab dragged; Point grab; bool dragging;
+        void Handle(Border b, Tab t)
+        {
+            WindowChrome.SetIsHitTestVisibleInChrome(b, true);
+            b.MouseDown += (s, e) =>
+            {
+                e.Handled = true;
+                if (e.ChangedButton == MouseButton.Left) { dragged = t; dragging = false; grab = e.GetPosition(root); if (t != Current) Show(t); root.CaptureMouse(); }
+                else if (e.ChangedButton == MouseButton.Middle) Close(t);
+                else if (e.ChangedButton == MouseButton.Right) TabCard(b, t);
+            };
+        }
+        protected override void OnPreviewMouseMove(MouseEventArgs e)
+        {
+            base.OnPreviewMouseMove(e); if (dragged == null) return;
+            if (e.LeftButton != MouseButtonState.Pressed) { Drop(); return; }
+            var p = e.GetPosition(root); if (!dragging && (p - grab).Length < 8) return; dragging = true;
+            var list = Side ? (Panel)sideTabs : strip; var at = e.GetPosition(list); var i = Tabs.IndexOf(dragged); if (i < 0) { Drop(); return; }
+            for (var n = 0; n < Tabs.Count && n < list.Children.Count; n++)
+            {
+                if (n == i) continue;
+                var el = (FrameworkElement)list.Children[n]; var o = el.TranslatePoint(new Point(), list); var half = Side ? o.Y + el.ActualHeight / 2 : o.X + el.ActualWidth / 2; var v = Side ? at.Y : at.X;
+                if (n > i && v > half || n < i && v < half) { Tabs.RemoveAt(i); Tabs.Insert(n, dragged); Draw(); break; }
+            }
+        }
+        protected override void OnPreviewMouseUp(MouseButtonEventArgs e) { base.OnPreviewMouseUp(e); if (dragged != null) Drop(); }
+        void Drop() { dragged = null; dragging = false; root.ReleaseMouseCapture(); }
+        void Mute(Tab t) { t.Muted = !t.Muted; if (t.Core != null) t.Core.IsMuted = t.Muted; Draw(); }
+
+        // ---------- layout ----------
+        void Arrange()
+        {
+            var small = Store.Str("size") == "Compact"; double h1 = small ? 42 : 50, h2 = small ? 42 : 48;
+            foreach (var e in new FrameworkElement[] { left, right, captions, addressBox, strip, sideTabs, star, address, hint }) Free(e);
+            var box = new DockPanel { Margin = new Thickness(12, 0, 3, 0) }; DockPanel.SetDock(star, Dock.Right); box.Children.Add(star); var mid = new Grid(); mid.Children.Add(hint); mid.Children.Add(address); box.Children.Add(mid); addressBox.Child = box;
+            addressBox.Height = small ? 32 : Bar ? 38 : 36; addressBox.SetResourceReference(Border.BackgroundProperty, Bar || Side ? "Field" : "Soft"); WindowChrome.SetIsHitTestVisibleInChrome(addressBox, true);
+            var top = new DockPanel { Height = h1, LastChildFill = true }; DockPanel.SetDock(captions, Dock.Right); top.Children.Add(captions);
+            if (Store.Private) { var p = Look.Text("Private", 13, "Accent", FontWeights.SemiBold); p.Margin = new Thickness(16, 0, 8, 0); DockPanel.SetDock(p, Dock.Left); top.Children.Add(p); }
+            strip.Margin = new Thickness(8, 0, 40, 0); toolRow.CornerRadius = new CornerRadius(12, 12, 0, 0);
+            if (Bar || Side)
+            {
+                left.Margin = new Thickness(8, 0, 4, 0); right.Margin = new Thickness(4, 0, 4, 0); DockPanel.SetDock(left, Dock.Left); DockPanel.SetDock(right, Dock.Right); top.Children.Add(left); top.Children.Add(right);
+                if (Bar) { strip.Margin = new Thickness(0, 0, 8, 0); top.Children.Add(strip); }
+                else { addressBox.MaxWidth = 720; addressBox.Margin = new Thickness(12, 0, 12, 0); top.Children.Add(addressBox); }
+                toolRow.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                top.Children.Add(strip); var bar = new DockPanel { Height = h2, Margin = new Thickness(8, 0, 8, 0) };
+                left.Margin = right.Margin = new Thickness(0); DockPanel.SetDock(left, Dock.Left); DockPanel.SetDock(right, Dock.Right); bar.Children.Add(left); bar.Children.Add(right);
+                addressBox.MaxWidth = 860; addressBox.Margin = new Thickness(12, 0, 12, 0); bar.Children.Add(addressBox); toolRow.Child = bar; toolRow.Visibility = Visibility.Visible;
+            }
+            topRow.Child = top;
+            sideCol.Visibility = Side ? Visibility.Visible : Visibility.Collapsed;
+            if (Side) { sideCol.Width = 220; sideCol.Padding = new Thickness(8, 2, 8, 8); sideCol.Child = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Content = sideTabs }; }
+            home.Visibility = Store.On("homeBtn") ? Visibility.Visible : Visibility.Collapsed;
+            MarksBar(); Draw(); Update();
+        }
+        static void Free(FrameworkElement e)
+        {
+            if (e.Parent is Panel p) p.Children.Remove(e); else if (e.Parent is Decorator d) d.Child = null; else if (e.Parent is ContentControl c) c.Content = null;
+        }
+
+        void MarksBar()
+        {
+            markRow.Visibility = Store.On("marks") && Store.Marks.Count > 0 ? Visibility.Visible : Visibility.Collapsed; if (markRow.Visibility != Visibility.Visible) { markRow.Child = null; return; }
+            var s = new StackPanel { Orientation = Orientation.Horizontal, Height = 36, Margin = new Thickness(8, 0, 8, 2) };
+            foreach (var m in Store.Marks.Take(40))
+            {
+                var c = new StackPanel { Orientation = Orientation.Horizontal }; var pic = Pages.SavedIcon(m.url); if (pic != null) c.Children.Add(new Image { Source = pic, Width = 16, Height = 16, Margin = new Thickness(0, 0, 8, 0) });
+                var t = Look.Text(m.title, 13); t.MaxWidth = 150; c.Children.Add(t);
+                var b = Look.Button(c, m.url, () => Current?.Go(m.url), double.NaN, 30); b.Padding = new Thickness(8, 0, 8, 0);
+                b.PreviewMouseDown += (o, e) => { if (e.ChangedButton == MouseButton.Middle) Open(m.url, false, Current); }; s.Children.Add(b);
+            }
+            markRow.Child = s;
+        }
+
+        async void SettingChanged(string key)
+        {
+            try
+            {
+                if (key == "theme" || key == "accent" || key == "*") { Look.Apply(); Frame(); foreach (var t in Tabs) if (t.View != null) t.View.DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, Look.PageColor.R, Look.PageColor.G, Look.PageColor.B); }
+                if (key == "layout" || key == "size" || key == "homeBtn" || key == "*") { Chrome(); Arrange(); }
+                if (key == "marks" || key == "bookmarks") MarksBar();
+                if (key == "zoom" || key == "*") foreach (var t in Tabs) if (t.Core != null) t.View.ZoomFactor = double.Parse(Store.Str("zoom").TrimEnd('%')) / 100;
+                Engine.Tune(); Update(); Pages.Refresh();
+                if (key == "block" || key == "strength" || key == "cookies" || key == "allowed" || key == "*") { await Extensions.ApplyBlocker(); Update(); }
+            }
+            catch (Exception e) { App.Log(e); }
+        }
+
+        void Update()
+        {
+            var t = Current; var c = t?.Core;
+            try { back.IsEnabled = c?.CanGoBack == true; forward.IsEnabled = c?.CanGoForward == true; } catch { }
+            reload.Content = Look.Icon(t?.Loading == true ? I.Stop : I.Reload);
+            if (!address.IsKeyboardFocusWithin) ShowAddress();
+            var marked = t != null && Store.IsMarked(t.Url); star.Visibility = t == null || t.Internal ? Visibility.Collapsed : Visibility.Visible;
+            star.SetResourceReference(ForegroundProperty, marked ? "Accent" : "Muted"); if (((Viewbox)star.Content).Child is Canvas cv && cv.Children[0] is System.Windows.Shapes.Path sp) { if (marked) sp.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "Accent"); else sp.Fill = null; }
+            var on = Store.On("block") && (t?.Host == null || !Store.Allowed.Contains(t.Host)); shield.Content = Look.Icon(on ? I.Shield : I.ShieldOff); shield.SetResourceReference(ForegroundProperty, on ? "Accent" : "Muted");
+            addExt.Visibility = !Store.Private && Extensions.StoreId(t?.Url) is string id && Extensions.All.All(x => x.Id != id) ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        static string Shown(string url, bool whole) => url.StartsWith(Pages.Start) ? "" : url.StartsWith("wisp://") ? "wisp:" + Regex.Replace(url.Substring(7), "/?(#.*)?$", "") : whole ? url : Regex.Replace(url, "^https://(www\\.)?|/$", "");
+        void ShowAddress() { typing = false; address.Text = Current == null ? "" : Shown(Current.Url, false); address.CaretIndex = 0; address.ScrollToHome(); }
+
+        public void FullScreen(bool on)
+        {
+            if (on == full) return; full = on;
+            topRow.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+            if (on) { before = WindowState; toolRow.Visibility = markRow.Visibility = sideCol.Visibility = Visibility.Collapsed; WindowChrome.SetWindowChrome(this, null); WindowState = WindowState.Normal; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; WindowState = WindowState.Maximized; }
+            else { WindowState = WindowState.Normal; WindowStyle = WindowStyle.SingleBorderWindow; ResizeMode = ResizeMode.CanResize; Chrome(); WindowState = before; Arrange(); }
+            Maximized();
+        }
+
+        async void Leaving(object s, System.ComponentModel.CancelEventArgs e)
+        {
+            if (closing) return;
+            if (Tabs.Count > 1 && Store.On("warn") && Store.Str("open") != "Last tabs" && !Look.Ask(this, "Close " + Tabs.Count + " tabs?", "Wisp will close all of them.", "Close Wisp")) { e.Cancel = true; return; }
+            if (Downloads.Busy && !Look.Ask(this, "Stop the downloads?", "Files are still downloading. Closing Wisp stops them.", "Close Wisp")) { e.Cancel = true; return; }
+            if (!Store.Private)
+            {
+                var r = RestoreBounds; if (!r.IsEmpty && !full) Store.Write("window.json", new Store.Spot { x = r.X, y = r.Y, w = r.Width, h = r.Height, max = WindowState == WindowState.Maximized });
+                Store.Write("tabs.json", Tabs.Where(t => t.Url.StartsWith("http") || t.Url.StartsWith("wisp:")).Select(t => new Store.OpenTab { title = t.Title, url = t.Url, active = t == Current }).ToList());
+            }
+            closing = true; SystemEvents.UserPreferenceChanged -= Theme;
+            if (!Store.Private && (Store.On("clear") || Store.On("clearCookies")) && Engine.Profile != null)
+            {
+                e.Cancel = true; Hide();
+                try { await Task.WhenAny(Pages.Clear(Store.On("clear"), Store.On("clearCookies")), Task.Delay(5000)); } catch { }
+                Stop(); Close(); return;
+            }
+            Stop();
+        }
+        void Stop() { sleeper.Stop(); foreach (var t in Tabs) t.Unload(); }
+
+        // ---------- address bar ----------
+        static readonly Dictionary<string, string[]> Engines = new Dictionary<string, string[]>
+        {
+            ["Google"] = new[] { "https://www.google.com/search?q=", "https://suggestqueries.google.com/complete/search?client=firefox&q=" }, ["DuckDuckGo"] = new[] { "https://duckduckgo.com/?q=", "https://duckduckgo.com/ac/?type=list&q=" },
+            ["Bing"] = new[] { "https://www.bing.com/search?q=", "https://api.bing.com/osjson.aspx?query=" }, ["Brave Search"] = new[] { "https://search.brave.com/search?q=", "https://search.brave.com/api/suggest?q=" }, ["Startpage"] = new[] { "https://www.startpage.com/sp/search?query=", null },
+        };
+        static string[] Finder => Engines.TryGetValue(Store.Str("engine"), out var e) ? e : Engines["Google"];
+
+        public static string Address(string text, out bool guessed)
+        {
+            text = (text ?? "").Trim(); guessed = false;
+            if (text == "") return Pages.Start;
+            if (Regex.IsMatch(text, "^wisp:/*[a-z]+/?$")) return "wisp://" + Regex.Replace(text, "^wisp:/*|/$", "") + "/";
+            if (Regex.IsMatch(text, @"^(https?|file|chrome-extension|view-source|about|edge):", RegexOptions.IgnoreCase) && !text.Contains(" ")) return text;
+            if (Regex.IsMatch(text, @"^[a-z]:\\", RegexOptions.IgnoreCase) && File.Exists(text)) return new Uri(text).AbsoluteUri;
+            if (Regex.IsMatch(text, @"^(localhost|\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:]+\])(:\d+)?([/?#]\S*)?$", RegexOptions.IgnoreCase)) return "http://" + text;
+            if (Regex.IsMatch(text, @"^[^\s/?#@:]+\.[^\s/?#@:.\d][^\s/?#@:.]+(:\d+)?([/?#]\S*)?$")) { guessed = true; return "https://" + text; }
+            return Finder[0] + Uri.EscapeDataString(text);
+        }
+        public void Navigate(string text, bool newTab = false)
+        {
+            var url = Address(text, out var guessed); HideTips(); typing = false;
+            if (newTab || Current == null) { Open(url, true, Current); return; }
+            Current.GoTyped(url, guessed); address.Text = Shown(url, false); Current.View?.Focus();
+        }
+        void Reload() { if (Current?.Core == null) return; if (Current.Loading) Current.Core.Stop(); else Current.Core.Reload(); }
+        void Star() { if (Current != null && !Current.Internal) { Store.ToggleMark(Current.Title, Current.Url); } }
+
+        Popup tips; readonly StackPanel tipList = new StackPanel(); List<string> tipUrls = new List<string>(); int tipAt = -1, asked; string typed;
+        static readonly HttpClient web = new HttpClient { Timeout = TimeSpan.FromSeconds(4) };
+        async void Suggest()
+        {
+            var q = typed = address.Text.Trim(); var me = ++asked; tipAt = -1;
+            if (q == "" || q.StartsWith("http") && q == Current?.Url) { HideTips(); return; }
+            var rows = new List<string[]> { new[] { q, Address(q, out _).StartsWith(Finder[0]) ? "Search " + Store.Str("engine") : "Open site", q } };
+            if (Store.On("fromHistory"))
+            {
+                var low = q.ToLowerInvariant(); bool Hit(string t, string u) => t.ToLowerInvariant().Contains(low) || Regex.Replace(u, "^https?://(www\\.)?", "").ToLowerInvariant().Contains(low);
+                var seen = new HashSet<string>();
+                foreach (var m in Store.Marks.Where(m => Hit(m.title, m.url)).Take(3)) if (seen.Add(m.url)) rows.Add(new[] { m.title, Shown(m.url, false), m.url });
+                foreach (var h in Store.History.Where(h => Hit(h.title, h.url)).OrderByDescending(h => h.count).Take(8)) if (seen.Add(h.url) && rows.Count < 7) rows.Add(new[] { h.title, Shown(h.url, false), h.url });
+            }
+            Tips(rows);
+            if (!Store.On("suggest") || Store.Private || Finder[1] == null || q.Contains("://") || rows[0][1] == "Open site") return;
+            await Task.Delay(160); if (me != asked) return;
+            try
+            {
+                var bytes = await web.GetByteArrayAsync(Finder[1] + Uri.EscapeDataString(q)); if (me != asked || !address.IsKeyboardFocusWithin) return;
+                var list = (Store.Json.DeserializeObject(System.Text.Encoding.UTF8.GetString(bytes)) as object[])?.ElementAtOrDefault(1) as object[]; if (list == null) return;
+                foreach (var s in list.OfType<string>().Where(s => s != q).Take(5)) rows.Add(new[] { s, "Search", s }); if (tipAt < 0) Tips(rows);
+            }
+            catch { }
+        }
+        void Tips(List<string[]> rows)
+        {
+            tipList.Children.Clear(); tipUrls = rows.Select(r => r[2]).ToList();
+            foreach (var r in rows)
+            {
+                var g = new DockPanel(); var n = Look.Text(r[1], 13, "Muted"); n.MaxWidth = 260; n.Margin = new Thickness(16, 0, 0, 0); DockPanel.SetDock(n, Dock.Right); g.Children.Add(n); g.Children.Add(Look.Text(r[0]));
+                var b = new Border { Height = 38, CornerRadius = new CornerRadius(9), Padding = new Thickness(12, 0, 12, 0), Child = g, Background = Brushes.Transparent }; var go = r[2];
+                b.MouseEnter += (s, e) => b.SetResourceReference(Border.BackgroundProperty, "Hover"); b.MouseLeave += (s, e) => b.Background = Brushes.Transparent;
+                b.PreviewMouseDown += (s, e) => { e.Handled = true; Navigate(go, e.ChangedButton == MouseButton.Middle); }; tipList.Children.Add(b);
+            }
+            if (tips == null) { tips = Look.Card(addressBox, tipList, 500, false); tips.StaysOpen = true; }
+            ((Border)tips.Child).Width = Math.Max(360, addressBox.ActualWidth);
+            tips.CustomPopupPlacementCallback = (pop, tgt, off) => new[] { new CustomPopupPlacement(new Point((tgt.Width - pop.Width) / 2, tgt.Height), PopupPrimaryAxis.Horizontal) };
+            tips.IsOpen = true;
+        }
+        void HideTips() { asked++; if (tips != null) tips.IsOpen = false; }
+        void AddressKey(object s, KeyEventArgs e)
+        {
+            var open = tips?.IsOpen == true;
+            if (e.Key == Key.Enter || e.SystemKey == Key.Enter) { e.Handled = true; Navigate(open && tipAt > 0 ? tipUrls[tipAt] : address.Text, Keyboard.Modifiers == ModifierKeys.Alt); }
+            else if (e.Key == Key.Escape) { e.Handled = true; if (open) HideTips(); else { ShowAddress(); Current?.View?.Focus(); } }
+            else if (open && (e.Key == Key.Down || e.Key == Key.Up))
+            {
+                e.Handled = true; var n = tipUrls.Count; tipAt = tipAt < 0 ? (e.Key == Key.Down ? Math.Min(1, n - 1) : n - 1) : (tipAt + (e.Key == Key.Down ? 1 : n - 1)) % n;
+                for (var i = 0; i < n; i++) { var b = (Border)tipList.Children[i]; if (i == tipAt) b.SetResourceReference(Border.BackgroundProperty, "Hover"); else b.Background = Brushes.Transparent; }
+                typing = false; address.Text = tipAt == 0 ? typed : tipUrls[tipAt]; address.CaretIndex = address.Text.Length; typing = true;
+            }
+        }
+
+        // ---------- keys ----------
+        void Keys(object s, KeyEventArgs e)
+        {
+            var c = Keyboard.Modifiers.HasFlag(ModifierKeys.Control); var sh = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift); var alt = Keyboard.Modifiers.HasFlag(ModifierKeys.Alt); var k = e.Key == Key.System ? e.SystemKey : e.Key;
+            Action a = null;
+            if (c && !alt)
+            {
+                if (k == Key.T) a = sh ? Reopen : (Action)(() => Open(Pages.Start, true, null));
+                else if (k == Key.W || k == Key.F4) a = () => Close(Current);
+                else if (k == Key.Tab) a = () => Step(sh ? -1 : 1);
+                else if (k == Key.L) a = () => address.Focus();
+                else if (k == Key.D) a = Star;
+                else if (k == Key.H) a = () => OpenOwn("history"); else if (k == Key.J) a = () => OpenOwn("downloads"); else if (k == Key.O && sh) a = () => OpenOwn("bookmarks"); else if (k == Key.OemComma) a = () => OpenOwn("settings");
+                else if (k == Key.N) a = sh ? NewPrivate : (Action)(() => Open(Pages.Start, true, null));
+                else if (k == Key.B && sh) a = () => Store.Set("marks", !Store.On("marks"));
+                else if (k >= Key.D1 && k <= Key.D8) a = () => Show(Tabs.ElementAtOrDefault(k - Key.D1)); else if (k == Key.D9) a = () => Show(Tabs.Last());
+                else if (k == Key.R && !address.IsKeyboardFocusWithin && Current?.View?.IsKeyboardFocusWithin != true) a = Reload;
+            }
+            else if (alt && k == Key.D) a = () => address.Focus();
+            else if (alt && k == Key.Left) a = () => { if (Current?.Core?.CanGoBack == true) Current.Core.GoBack(); };
+            else if (alt && k == Key.Right) a = () => { if (Current?.Core?.CanGoForward == true) Current.Core.GoForward(); };
+            else if (k == Key.F6) a = () => address.Focus();
+            else if (k == Key.F11) a = () => FullScreen(!full);
+            else if (k == Key.Escape && cards.Any(p => p.IsOpen)) a = CloseCards;
+            if (a == null) return; e.Handled = true; if (!e.IsRepeat || k == Key.Tab) Dispatcher.BeginInvoke(a);
+        }
+
+        public void OpenOwn(string page)
+        {
+            CloseCards(); var url = "wisp://" + page + "/"; var t = Tabs.FirstOrDefault(x => x.Url.StartsWith(url));
+            if (t != null) Show(t); else if (Current != null && Current.Url.StartsWith(Pages.Start)) Current.Go(url); else Open(url, true, Current);
+        }
+        void NewPrivate() { CloseCards(); try { Process.Start(Path.Combine(Store.AppDir, "Wisp.exe"), "--private"); } catch (Exception e) { App.Log(e); } }
+
+        // ---------- cards ----------
+        public void CloseCards() { foreach (var p in cards) p.IsOpen = false; cards.Clear(); }
+        DateTime shutAt; object shutFor;
+        Popup Pop(FrameworkElement at, UIElement body, double width, bool right = true)
+        {
+            CloseCards(); if (shutFor == at && DateTime.UtcNow - shutAt < TimeSpan.FromMilliseconds(250)) { shutFor = null; return null; }
+            var p = Look.Card(at, body, width, right); p.Closed += (s, e) => { shutAt = DateTime.UtcNow; shutFor = at; }; cards.Add(p); p.IsOpen = true; return p;
+        }
+        void Do(Action a) { CloseCards(); shutFor = null; a(); }
+
+        void MenuCard()
+        {
+            var s = new StackPanel();
+            s.Children.Add(Look.Row("New private window", "Ctrl+Shift+N", () => Do(NewPrivate)));
+            s.Children.Add(Look.Row("Bookmarks", "Ctrl+Shift+O", () => Do(() => OpenOwn("bookmarks"))));
+            s.Children.Add(Look.Row("History", "Ctrl+H", () => Do(() => OpenOwn("history"))));
+            s.Children.Add(Look.Row("Downloads", "Ctrl+J", () => Do(() => OpenOwn("downloads"))));
+            s.Children.Add(Look.Row("Extensions", "", () => Do(() => OpenOwn("extensions"))));
+            s.Children.Add(Look.Row("Print", "Ctrl+P", () => Do(() => Current?.Core?.ShowPrintUI())));
+            s.Children.Add(Look.Row("Settings", "Ctrl+,", () => Do(() => OpenOwn("settings"))));
+            if (Store.On("showMemory")) { var m = Look.Row("Memory in use", (Engine.Memory() / 1048576).ToString("N0", CultureInfo.CurrentCulture) + " MB", () => { }); m.IsHitTestVisible = false; s.Children.Add(m); }
+            s.Children.Add(Look.Choice(new[] { "Light", "Dark", "Match Windows" }, Store.Str("theme"), v => Do(() => Store.Set("theme", v))));
+            Pop(menu, s, 330);
+        }
+
+        void ShieldCard()
+        {
+            var s = new StackPanel(); var head = Look.Text("uBlock Origin Lite", 14, "Ink", FontWeights.SemiBold); head.Margin = new Thickness(12, 10, 12, 6); s.Children.Add(head);
+            if (Extensions.Blocker == null) { var t = Look.Text("Ad blocking is still starting. Try again in a few seconds.", 14, "Muted"); t.TextWrapping = TextWrapping.Wrap; t.Margin = new Thickness(12, 0, 12, 10); s.Children.Add(t); Pop(shield, s, 330); return; }
+            var host = Current?.Host; var on = Store.On("block");
+            s.Children.Add(Look.Switch("Block ads and trackers", on, v => Do(() => { Store.Set("block", v); Current?.Core?.Reload(); })));
+            if (on && host != null) s.Children.Add(Look.Switch("Block on " + Regex.Replace(host, "^www\\.", ""), !Store.Allowed.Contains(host), v => Do(async () => { Store.Allow(host, !v); await Extensions.ApplyBlocker(); Current?.Core?.Reload(); })));
+            if (on) s.Children.Add(Look.Choice(new[] { "Basic", "Optimal", "Complete" }, Store.Str("strength"), v => Do(() => Store.Set("strength", v))));
+            var more = Look.Row("Ad blocking settings", "", () => Do(() => Open("wisp://settings/#Ad%20blocking", true, Current))); more.Margin = new Thickness(0, 4, 0, 0); s.Children.Add(more);
+            Pop(shield, s, 330);
+        }
+
+        void TabCard(FrameworkElement at, Tab t)
+        {
+            var s = new StackPanel();
+            s.Children.Add(Look.Row("Reload", "", () => Do(() => { if (t.Core != null) t.Core.Reload(); })));
+            s.Children.Add(Look.Row("Duplicate", "", () => Do(() => Open(t.Url, true, t))));
+            s.Children.Add(Look.Row(t.Muted ? "Unmute" : "Mute", "", () => Do(() => Mute(t))));
+            if (t != Current && !t.Asleep) s.Children.Add(Look.Row("Put to sleep", "", () => Do(async () => await t.Sleep(false))));
+            s.Children.Add(Look.Row("Bring back closed tab", "Ctrl+Shift+T", () => Do(Reopen)));
+            if (Tabs.Count > 1) s.Children.Add(Look.Row("Close other tabs", "", () => Do(() => CloseMany(Tabs.Where(x => x != t).ToList()))));
+            s.Children.Add(Look.Row("Close", "Ctrl+W", () => Do(() => Close(t))));
+            Pop(at, s, 280, false);
+        }
+
+        // ---------- downloads ----------
+        public void DownloadsChanged() { download.Visibility = Downloads.List.Count > 0 ? Visibility.Visible : Visibility.Collapsed; download.SetResourceReference(ForegroundProperty, Downloads.Busy ? "Accent" : "Ink"); }
+        public void Finished(Download d)
+        {
+            if (!IsActive || full) return;
+            var s = new StackPanel(); var n = Look.Text(Path.GetFileName(d.Path), 14, "Ink", FontWeights.SemiBold); n.Margin = new Thickness(12, 8, 12, 2); s.Children.Add(n); var t = Look.Text("Download finished", 13, "Muted"); t.Margin = new Thickness(12, 0, 12, 6); s.Children.Add(t);
+            s.Children.Add(Look.Row("Open file", "", () => Do(() => Downloads.Act(d.Id, "open")))); s.Children.Add(Look.Row("Show in folder", "", () => Do(() => Downloads.Act(d.Id, "show"))));
+            shutFor = null; var p = Pop(download, s, 300); if (p == null) return; p.StaysOpen = true;
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) }; timer.Tick += (o, e) => { timer.Stop(); p.IsOpen = false; }; timer.Start();
+        }
+    }
+}
