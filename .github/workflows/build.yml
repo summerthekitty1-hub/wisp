@@ -48,7 +48,7 @@ jobs:
         shell: pwsh
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          gh release download v0.2.0 -p Wisp-Setup.exe -D prev; Start-Process prev/Wisp-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
+          gh release download v0.3.0 -p Wisp-Setup.exe -D prev; Start-Process prev/Wisp-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
           $e = "$env:LOCALAPPDATA\Programs\Wisp\Wisp.exe"; $p = Start-Process $e -PassThru; Start-Sleep 20; $p.CloseMainWindow() | Out-Null; Start-Sleep 5
           "BEFORE UPDATE " + (Get-Item $e).VersionInfo.ProductVersion + " " + (Get-Content "$env:LOCALAPPDATA\Wisp\extensions.json" -ErrorAction Ignore) | Tee-Object -Append shots/log.txt
           Start-Process out/Wisp-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES' -Wait

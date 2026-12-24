@@ -31,6 +31,7 @@ namespace Wisp
             var flags = new List<string>();
             if (!Store.On("gpu")) flags.Add("--disable-gpu");
             if (!Store.On("motion")) flags.Add("--force-prefers-reduced-motion");
+            if (Store.On("lean")) flags.Add("--enable-low-end-device-mode");
 #if SELFTEST
             if (Environment.GetEnvironmentVariable("WISP_FLAGS") is string more) { flags.Clear(); flags.Add(more); }
 #endif
