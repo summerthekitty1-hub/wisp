@@ -325,10 +325,12 @@ namespace Wisp
         public static void PlaceAt(IntPtr h, Box b) => SetWindowPos(h, IntPtr.Zero, b.L, b.T, b.R - b.L, b.B - b.T, 0x334);
         [System.Runtime.InteropServices.ComImport, System.Runtime.InteropServices.Guid("602D4995-B13A-429b-A66E-1935E44F4317"), System.Runtime.InteropServices.InterfaceType(System.Runtime.InteropServices.ComInterfaceType.InterfaceIsIUnknown)]
         interface ITaskbar { void HrInit(); void AddTab(IntPtr h); void DeleteTab(IntPtr h); void ActivateTab(IntPtr h); void SetActiveAlt(IntPtr h); void MarkFullscreenWindow(IntPtr h, [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)] bool on); }
-        static ITaskbar bar;
+        static ITaskbar bar; static readonly HashSet<IntPtr> untitled = new HashSet<IntPtr>(); [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int i, int v);
         // Full screen: square corners, no border, and the taskbar steps back
         public static void Bare(IntPtr h, bool on)
         {
+            // A maximized window with a title bar is never let over the taskbar. Without one it is, and nobody sees the difference as Diglett draws its own.
+            var style = GetWindowLong(h, -16); if (on && (style & 0x1000000) != 0) { SetWindowLong(h, -16, style & ~0xC00000); untitled.Add(h); } else if (!on && untitled.Remove(h)) SetWindowLong(h, -16, style | 0xC00000);
             int corner = on ? 1 : 0, line = -2; DwmSetWindowAttribute(h, 33, ref corner, 4); if (on) DwmSetWindowAttribute(h, 34, ref line, 4);
             try { if (bar == null) { bar = (ITaskbar)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("56FDF344-FD6D-11d0-958A-006097C9A090"))); bar.HrInit(); } bar.MarkFullscreenWindow(h, on); } catch (Exception e) { App.Log(e); }
         }
