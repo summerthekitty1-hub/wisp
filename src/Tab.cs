@@ -186,6 +186,9 @@ namespace Wisp
     static class Native
     {
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern short GetAsyncKeyState(int k);
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] struct Last { public int Size; public uint Time; }
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetLastInputInfo(ref Last l);
+        public static double IdleSeconds() { var l = new Last { Size = 8 }; return GetLastInputInfo(ref l) ? unchecked((uint)Environment.TickCount - l.Time) / 1000.0 : 0; }
         // Read straight from the keyboard. Keys held while the focus jumps between a page and the window can get lost otherwise.
         public static ModifierKeys Held => (GetAsyncKeyState(0x11) < 0 ? ModifierKeys.Control : 0) | (GetAsyncKeyState(0x10) < 0 ? ModifierKeys.Shift : 0) | (GetAsyncKeyState(0x12) < 0 ? ModifierKeys.Alt : 0);
         public static bool MiddleClicked() => GetAsyncKeyState(4) != 0;

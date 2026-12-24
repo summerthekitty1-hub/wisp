@@ -216,16 +216,16 @@ namespace Wisp
 
         async Task SleepOld()
         {
-            if (Current?.Fresh == true && address.Text == "" && startPage.Typed == "" && (DateTime.UtcNow - warmed).TotalSeconds > 60) Current.Unload();
+            if (Current?.Fresh == true && Current.Core != null && address.Text == "" && startPage.Typed == "" && (DateTime.UtcNow - warmed).TotalSeconds > 60) Current.Unload();
             var others = Tabs.Where(x => x != Current && x.View != null).OrderBy(x => x.Left).ToList();
             if (Store.On("sleep"))
             {
                 var s = Store.Str("sleepAfter"); var minutes = s.StartsWith("1 h") ? 60 : int.Parse(s.Split(' ')[0]);
                 foreach (var t in others) if ((DateTime.UtcNow - t.Left).TotalMinutes >= minutes) await t.Sleep(false);
             }
-            // A page needs far more memory to open than to stay open. Ask for the rest back once it has settled, and again if it grows.
+            // A page needs far more memory to open than to stay open. Ask for the rest back once it has settled, and again later, but only while nobody is using it.
             var now = Current; var capped = int.TryParse(Store.Str("limit").Split(' ')[0], out var most);
-            if (capped && now?.Core != null && !now.Loading && (DateTime.UtcNow - now.Opened).TotalSeconds > 6 && (now.Trimmed < now.Opened || (DateTime.UtcNow - now.Trimmed).TotalSeconds > 60 && Engine.Memory() > most * 1048576L)) await now.Trim();
+            if (capped && now?.Core != null && !now.Loading && (DateTime.UtcNow - now.Opened).TotalSeconds > 6 && (now.Trimmed < now.Opened || (DateTime.UtcNow - now.Trimmed).TotalSeconds > 90 && !now.Playing && Native.IdleSeconds() > 15 && Engine.Memory() > most * 1048576L)) await now.Trim();
             // Over the limit: let go of the tabs that haven't been used for longest
             if (!int.TryParse(Store.Str("limit").Split(' ')[0], out var limit)) return;
             foreach (var t in others)
