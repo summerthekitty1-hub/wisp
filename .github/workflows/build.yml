@@ -59,6 +59,26 @@ jobs:
           $p.Refresh(); "INSTALLED running=$(-not $p.HasExited) title=$($p.MainWindowTitle)" | Tee-Object -Append shots/log.txt
           Get-Content "$env:LOCALAPPDATA\Wisp\errors.txt" -ErrorAction Ignore | Tee-Object -Append shots/log.txt
           $all = @(Get-Process Wisp,msedgewebview2 -ErrorAction Ignore); "MEMORY one new tab: private MB $([int](($all | Measure-Object PrivateMemorySize64 -Sum).Sum/1MB)), processes $($all.Count)" | Tee-Object -Append shots/log.txt
+      - name: Compare memory with other browsers
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          Stop-Process -Name Wisp -Force -ErrorAction Ignore; Start-Sleep 3
+          $urls = 'Formula_One','Max_Verstappen','Real_Madrid_CF','Web_browser','New_York_City' | ForEach-Object { "https://en.wikipedia.org/wiki/$_" }
+          $t = "$env:TEMP\cmp"; $list = @(
+            @{ n='Wisp'; e="$env:LOCALAPPDATA\Programs\Wisp\Wisp.exe"; a=@(); m={ $_.Name -eq 'Wisp.exe' -or ($_.Name -eq 'msedgewebview2.exe' -and $_.CommandLine -match '\\Wisp\\Profile') } },
+            @{ n='Firefox'; e='C:\Program Files\Mozilla Firefox\firefox.exe'; a=@('-no-remote','-profile',"$t\ff"); m={ $_.Name -eq 'firefox.exe' } },
+            @{ n='Chrome'; e='C:\Program Files\Google\Chrome\Application\chrome.exe'; a=@("--user-data-dir=$t\ch",'--no-first-run'); m={ $_.Name -eq 'chrome.exe' } },
+            @{ n='Edge'; e='C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'; a=@("--user-data-dir=$t\ed",'--no-first-run'); m={ $_.Name -eq 'msedge.exe' } })
+          New-Item -ItemType Directory "$t\ff" -Force | Out-Null
+          foreach ($round in 1,2) { foreach ($b in $list) {
+            if (-not (Test-Path $b.e)) { "$($b.n) missing" | Tee-Object -Append shots/log.txt; continue }
+            Start-Process $b.e ($b.a + $urls); Start-Sleep 45
+            $ids = Get-CimInstance Win32_Process | Where-Object $b.m; $ps = $ids | ForEach-Object { Get-Process -Id $_.ProcessId -ErrorAction Ignore }
+            $ws = ($ids | ForEach-Object { (Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Filter "IDProcess=$($_.ProcessId)").WorkingSetPrivate } | Measure-Object -Sum).Sum
+            "COMPARE $round $($b.n): 5 tabs, private $([int](($ps | Measure-Object PrivateMemorySize64 -Sum).Sum/1MB)) MB, in RAM $([int]($ws/1MB)) MB, processes $($ps.Count)" | Tee-Object -Append shots/log.txt
+            $ps | Stop-Process -Force -ErrorAction Ignore; Start-Sleep 4
+          } }
       - name: Save test pictures
         if: always()
         shell: bash

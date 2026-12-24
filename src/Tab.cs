@@ -67,6 +67,7 @@ namespace Wisp
                 ours = url.StartsWith("wisp:"); Url = url; Tell();
                 await Ready(); if (Core == null) return;
                 ours = url.StartsWith("wisp:"); Core.Navigate(url);
+                if (Active && !url.StartsWith(Pages.Start)) MainWindow.Me.FocusPage(this);
             }
             catch (Exception e) { App.Log(e); }
         }

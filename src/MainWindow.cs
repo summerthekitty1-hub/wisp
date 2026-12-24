@@ -97,7 +97,7 @@ namespace Wisp
             Store.Changed += SettingChanged; Extensions.Changed += () => { ExtensionButtons(); Pages.Refresh(); };
             SystemEvents.UserPreferenceChanged += Theme;
             sleeper.Tick += async (s, e) => await SleepOld(); sleeper.Start();
-            StateChanged += (s, e) => Maximized(); PreviewKeyDown += Keys; Loaded += async (s, e) => await Begin(); Closing += Leaving;
+            StateChanged += (s, e) => Maximized(); SizeChanged += (s, e) => Edges(); PreviewKeyDown += Keys; Loaded += async (s, e) => await Begin(); Closing += Leaving;
             Deactivated += (s, e) => CloseCards();
         }
 
@@ -115,9 +115,18 @@ namespace Wisp
             var dark = Look.Dark ? 1 : 0; Native.DwmSetWindowAttribute(h, 20, ref dark, 4);
             var c = Look.Dark ? 0x342D29 : 0xCFC7C2; Native.DwmSetWindowAttribute(h, 34, ref c, 4);
         }
+        async void Edges()
+        {
+            // Windows settles a maximized window's size in a few steps
+            foreach (var wait in new[] { 1, 120, 500 })
+            {
+                await Task.Delay(wait); var m = WindowState == WindowState.Maximized && !full ? Native.Overhang(new WindowInteropHelper(this).Handle, VisualTreeHelper.GetDpi(this).DpiScaleX) : new Thickness();
+                if (root.Margin != m) root.Margin = m;
+            }
+        }
         void Maximized()
         {
-            Dispatcher.BeginInvoke(new Action(() => root.Margin = WindowState == WindowState.Maximized && !full ? Native.Overhang(new WindowInteropHelper(this).Handle, VisualTreeHelper.GetDpi(this).DpiScaleX) : new Thickness()), DispatcherPriority.Loaded);
+            Edges();
             max.Content = Look.Icon(WindowState == WindowState.Maximized ? I.Restore : I.Max, 10, null, 11);
             if (Current?.Core != null) Current.Core.MemoryUsageTargetLevel = WindowState == WindowState.Minimized && !Current.Playing ? Microsoft.Web.WebView2.Core.CoreWebView2MemoryUsageTargetLevel.Low : Microsoft.Web.WebView2.Core.CoreWebView2MemoryUsageTargetLevel.Normal;
         }
@@ -162,6 +171,12 @@ namespace Wisp
             if (front && url == Pages.Start) FocusAddress();
             return t;
         }
+        public async void FocusPage(Tab t)
+        {
+            for (var i = 0; i < 20 && t.View == null; i++) await Task.Delay(50);
+            if (t != Current || t.View == null || !IsActive) return;
+            Native.SetFocus(new WindowInteropHelper(this).Handle); t.View.Focus();
+        }
         // Web pages keep the real keyboard focus for a moment while they open or hide, so take it back until it sticks
         async void FocusAddress()
         {
@@ -176,7 +191,7 @@ namespace Wisp
             var old = Current; Current = t; if (old != null && old != t) old.Hide();
             CloseCards(); if (t.View != null || t.Asleep) t.Wake();
             typing = false; Draw(); Update();
-            if (address.IsKeyboardFocusWithin && !t.Internal) t.View?.Focus();
+            if (t.View != null || t.Asleep) { if (t.Url.StartsWith(Pages.Start)) FocusAddress(); else FocusPage(t); }
         }
 
         public void Close(Tab t)
