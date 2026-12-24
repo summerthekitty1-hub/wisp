@@ -331,8 +331,6 @@ namespace Wisp
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, int c);
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
-        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] struct Box { public int L, T, R, B; }
-        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Box b);
         public static void PlaceAt(IntPtr h, int x, int y) => SetWindowPos(h, IntPtr.Zero, x, y, 0, 0, 0x15);
         // Hands the window to Windows as if its title bar was grabbed, so snapping and other screens work as usual
         public static void Drag(IntPtr h, Spot c) { ReleaseCapture(); if (GetAsyncKeyState(1) < 0 || GetAsyncKeyState(2) < 0) SendMessage(h, 0xA1, (IntPtr)2, (IntPtr)((c.Y << 16) | (c.X & 0xFFFF))); }
