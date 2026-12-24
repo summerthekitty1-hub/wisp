@@ -47,7 +47,7 @@ namespace Wisp
         {
             const byte Enter = 0x0D; var shot = 0; Activate(); Store.Set("limit", "No limit"); await Task.Delay(1500);
             void Snap(string n) { var s = System.Windows.Forms.Screen.PrimaryScreen.Bounds; using (var b = new System.Drawing.Bitmap(s.Width, s.Height)) { using (var g = System.Drawing.Graphics.FromImage(b)) g.CopyFromScreen(s.Location, System.Drawing.Point.Empty, s.Size); b.Save(Path.Combine(Path.GetDirectoryName(to), $"pic-{++shot:00}-{n}.png")); } }
-            async Task<string> Js(string c) => await Current.Core.ExecuteScriptAsync(c);
+            async Task<string> Js(string c) => Current.Core == null ? "no page yet" : await Current.Core.ExecuteScriptAsync(c);
             // The page area counts as shown once it stops being one flat colour
             bool Seen() { try { var p = Views.PointToScreen(new Point(0, 0)); var q = Views.PointToScreen(new Point(Views.ActualWidth, Views.ActualHeight)); using (var b = new System.Drawing.Bitmap(300, 300)) { using (var g = System.Drawing.Graphics.FromImage(b)) g.CopyFromScreen((int)(p.X + q.X) / 2 - 150, (int)p.Y + 30, 0, 0, b.Size); var set = new System.Collections.Generic.HashSet<int>(); for (var x = 0; x < 300; x += 5) for (var y = 0; y < 300; y += 3) set.Add(b.GetPixel(x, y).ToArgb()); return set.Count > 12; } } catch { return false; } }
             async Task<long> Wait(Stopwatch w) { while (w.ElapsedMilliseconds < 20000) { if (Current.View != null && !Current.Fresh && Seen()) break; await Task.Delay(8); } return w.ElapsedMilliseconds; }
