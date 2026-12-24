@@ -52,20 +52,21 @@ namespace Wisp
         }
 
         // Paused tabs don't touch their memory, so Windows can compress it. Pages that share a process with a tab in use are left alone.
-        static readonly HashSet<int> packed = new HashSet<int>(); static HashSet<uint> last = new HashSet<uint>();
+        static int rounds; static HashSet<uint> last = new HashSet<uint>();
         public static async Task Pack()
         {
             try
             {
-                var tabs = MainWindow.Me.Tabs; var asleep = new HashSet<uint>(tabs.Where(t => t.Core?.IsSuspended == true).Select(t => t.Core.FrameId)); if (asleep.Count == 0) { packed.Clear(); last.Clear(); return; } if (last.SetEquals(asleep)) return;
-                var list = await Env.GetProcessExtendedInfosAsync(); var still = new HashSet<uint>(MainWindow.Me.Tabs.Where(t => t.Core?.IsSuspended == true).Select(t => t.Core.FrameId)); var now = new HashSet<int>();
+                var tabs = MainWindow.Me.Tabs; var asleep = new HashSet<uint>(tabs.Where(t => t.Core?.IsSuspended == true).Select(t => t.Core.FrameId)); if (asleep.Count == 0) { last.Clear(); return; }
+                // A page takes a while to settle after it is paused, so go over it a few times
+                rounds = last.SetEquals(asleep) ? rounds + 1 : 0; last = asleep; if (rounds > 3) return;
+                var list = await Env.GetProcessExtendedInfosAsync(); var still = new HashSet<uint>(MainWindow.Me.Tabs.Where(t => t.Core?.IsSuspended == true).Select(t => t.Core.FrameId));
                 foreach (var p in list)
                 {
                     if (p.ProcessInfo.Kind != CoreWebView2ProcessKind.Renderer || p.AssociatedFrameInfos.Count == 0) continue;
                     if (!p.AssociatedFrameInfos.All(f => { while (f.ParentFrameInfo != null) f = f.ParentFrameInfo; return still.Contains(f.FrameId); })) continue;
-                    now.Add(p.ProcessInfo.ProcessId); if (!packed.Contains(p.ProcessInfo.ProcessId)) Native.Pack(p.ProcessInfo.ProcessId);
+                    Native.Pack(p.ProcessInfo.ProcessId);
                 }
-                packed.Clear(); packed.UnionWith(now); last = still;
             }
             catch (Exception e) { App.Log(e); }
         }
