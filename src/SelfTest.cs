@@ -115,6 +115,31 @@ namespace Wisp
                 var z = Tabs.First(t => t.View == null && t.Url.Contains("wikipedia")); Show(z); await Task.Delay(5000); Say("woke " + z.Url + " view=" + (z.View != null) + " title=" + z.Title); await Snap("woke");
             });
             await Try("fullscreen", async () => { FullScreen(true); await Snap("full"); FullScreen(false); WindowState = WindowState.Maximized; await Snap("max"); Say("overhang " + root.Margin + " view " + Current.View.PointToScreen(new Point()) + " to " + Current.View.PointToScreen(new Point(Current.View.ActualWidth, Current.View.ActualHeight))); WindowState = WindowState.Normal; await Snap("normal"); for (var i = 0; i < 4; i++) { FullScreen(true); await Task.Delay(300 * i + 50); FullScreen(false); WindowState = WindowState.Maximized; await Task.Delay(1200); var r = Current.View.PointToScreen(new Point()); var q = Current.View.PointToScreen(new Point(Current.View.ActualWidth, 0)); Say((r.X == 0 && q.X == System.Windows.Forms.Screen.PrimaryScreen.Bounds.Width ? "ok   " : "FAIL ") + "maximized edges " + r + " to " + q); WindowState = WindowState.Normal; await Task.Delay(300); } });
+            await Try("full screen without a flash", async () =>
+            {
+                Open("https://example.com/", true, null); await Task.Delay(3500); Activate(); var h = new System.Windows.Interop.WindowInteropHelper(this).Handle; var all = System.Windows.Forms.Screen.PrimaryScreen.Bounds; Say("screen " + all + " without taskbar " + System.Windows.Forms.Screen.PrimaryScreen.WorkingArea);
+                string R(Native.Box b) => b.L + "," + b.T + "," + b.R + "," + b.B; var whole = all.Left + "," + all.Top + "," + all.Right + "," + all.Bottom;
+                async Task Page(bool on) { await Current.Core.CallDevToolsProtocolMethodAsync("Runtime.evaluate", Store.Json.Serialize(new { expression = on ? "document.documentElement.requestFullscreen()" : "document.exitFullscreen()", userGesture = true, awaitPromise = true })); }
+                foreach (var state in new[] { WindowState.Maximized, WindowState.Normal })
+                {
+                    WindowState = state; await Task.Delay(1500); var home = R(Native.Place(h)); var room = Current.View.ActualHeight; var hung = root.Margin;
+                    async Task Step(string what, Func<Task> act, bool full_)
+                    {
+                        var seen = new List<string> { R(Native.Place(h)) }; var stop = false; var th = new System.Threading.Thread(() => { while (!stop) { var r = R(Native.Place(h)); if (seen[seen.Count - 1] != r) seen.Add(r); System.Threading.Thread.Sleep(1); } }) { IsBackground = true }; th.Start();
+                        var w = Stopwatch.StartNew(); await act(); while (full != full_ && w.ElapsedMilliseconds < 3000) await Task.Delay(5); var ms = w.ElapsedMilliseconds; await Task.Delay(1200); stop = true; th.Join();
+                        var want = full_ ? whole : home; var a = Current.View.PointToScreen(new Point()); var b = Current.View.PointToScreen(new Point(Current.View.ActualWidth, Current.View.ActualHeight)); var good = seen.Count <= 2 && seen.Last() == want && WindowState == state && full == full_;
+                        if (full_) { good &= a.X == all.Left && a.Y == all.Top && b.X == all.Right && b.Y == all.Bottom; foreach (var y in new[] { all.Top + 1, all.Bottom - 2 }) { var u = Native.Under(new Native.Spot { X = all.Left + all.Width / 2, Y = y }, IntPtr.Zero); if (u != h) { good = false; Say("  something else is on top at " + y); } } }
+                        else good &= Math.Abs(Current.View.ActualHeight - room) < 1 && root.Margin == hung && topRow.IsVisible;
+                        var inside = await Js("innerWidth+'x'+innerHeight+' '+!!document.fullscreenElement"); Say((good ? "ok   " : "FAIL ") + state + ": " + what + " in " + ms + "ms, places " + string.Join(" > ", seen) + ", view " + a + " to " + b + ", page " + inside);
+                    }
+                    await Step("F11 on", () => { KeyFull(); return Task.CompletedTask; }, true); if (state == WindowState.Maximized) await Snap("f11"); await Step("F11 off", () => { KeyFull(); return Task.CompletedTask; }, false);
+                    await Step("video on", () => Page(true), true); await Step("video off", () => Page(false), false);
+                    await Step("F11, then video", async () => { KeyFull(); await Task.Delay(300); await Page(true); }, true); await Step("video off, F11 stays", () => Page(false), true); await Step("F11 off after that", () => { KeyFull(); return Task.CompletedTask; }, false);
+                    await Step("video on again", () => Page(true), true); await Step("F11 leaves both", () => { KeyFull(); return Task.CompletedTask; }, false); var left_ = await Js("!!document.fullscreenElement"); Say((left_ == "false" ? "ok   " : "FAIL ") + "the page left full screen too: " + left_);
+                    await Step("F11 before minimizing", () => { KeyFull(); return Task.CompletedTask; }, true); WindowState = WindowState.Minimized; await Task.Delay(900); Native.Restore(h); await Task.Delay(1500); Say((full && R(Native.Place(h)) == whole ? "ok   " : "FAIL ") + "still full after minimizing " + R(Native.Place(h)) + " " + WindowState); KeyFull(); await Task.Delay(800); Say((R(Native.Place(h)) == home && WindowState == state ? "ok   " : "FAIL ") + "and back " + R(Native.Place(h)) + " want " + home + " " + WindowState); if (WindowState != state) WindowState = state;
+                }
+                await Snap("after-full"); WindowState = WindowState.Normal; Close(Current);
+            });
             await Try("windows", async () =>
             {
                 Open("https://en.wikipedia.org/wiki/Zandvoort", true, null); var t = Current; await Task.Delay(5000); await t.Core.ExecuteScriptAsync("window.mark=7;scrollTo(0,900)"); var before = Tabs.Count; var first = this;
