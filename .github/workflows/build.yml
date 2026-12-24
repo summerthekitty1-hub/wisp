@@ -7,7 +7,7 @@ jobs:
   build:
     runs-on: windows-latest
     timeout-minutes: 50
-    env: { WISP_VERSION: 0.9.1 }
+    env: { WISP_VERSION: 0.10.0 }
     steps:
       - uses: actions/checkout@v4
       - name: Build
@@ -48,7 +48,7 @@ jobs:
         shell: pwsh
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          gh release download v0.9.0 -p Diglett-Setup.exe -D prev; Start-Process prev/Diglett-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
+          gh release download v0.9.1 -p Diglett-Setup.exe -D prev; Start-Process prev/Diglett-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
           $e = "$env:LOCALAPPDATA\Programs\Diglett\Diglett.exe"; $p = Start-Process $e -PassThru; Start-Sleep 20; $p.CloseMainWindow() | Out-Null; Start-Sleep 5
           "BEFORE UPDATE " + (Get-Item $e).VersionInfo.ProductVersion + " " + (Get-Content "$env:LOCALAPPDATA\Diglett\extensions.json" -ErrorAction Ignore) | Tee-Object -Append shots/log.txt
           Start-Process out/Diglett-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES' -Wait

@@ -155,7 +155,7 @@ namespace Wisp
         {
             var v = View; var c = Core; leaving = true; Place();
             try { using (var m = new MemoryStream()) { var done = c.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Jpeg, m); if (await Task.WhenAny(done, Task.Delay(1500)) == done) { await done; if (View == v) shot = m.ToArray(); } } } catch { }
-            leaving = false; if (View == v) { Place(); if (!Active && Core != null) Core.MemoryUsageTargetLevel = Native.Lowering ? CoreWebView2MemoryUsageTargetLevel.Low : CoreWebView2MemoryUsageTargetLevel.Normal; }
+            leaving = false; if (View == v) Place();
         }
 
         string asked;
@@ -233,9 +233,9 @@ namespace Wisp
 
         public void Hide()
         {
-            var worth = Host != null && !Loading && !Asleep && still == null && Core != null && View.IsVisible && Store.Str("limit") != "No limit" && (Win.Tabs.Count(t => t.View != null) > 6 || Native.RamUsed() > 85) && (DateTime.UtcNow - shown).TotalSeconds > 2 && Win.WindowState != WindowState.Minimized;
+            var worth = Host != null && !Loading && !Asleep && still == null && Core != null && View.IsVisible && Store.Str("limit") != "No limit" && Win.Heavy && (DateTime.UtcNow - shown).TotalSeconds > 2 && Win.WindowState != WindowState.Minimized;
             Cleaned = false; Left = DateTime.UtcNow; if (still != null) { Win.Views.Children.Remove(still); still = null; Place(); }
-            if (Fresh) Unload(); else if (worth) Picture(); else if (View != null) { Place(); View.Visibility = Visibility.Hidden; if (Core != null) Core.MemoryUsageTargetLevel = Native.Lowering ? CoreWebView2MemoryUsageTargetLevel.Low : CoreWebView2MemoryUsageTargetLevel.Normal; }
+            if (Fresh) Unload(); else if (worth) Picture(); else if (View != null) { Place(); View.Visibility = Visibility.Hidden; }
         }
 
         // Had a page once, but nothing is left of it or on its way
@@ -253,7 +253,6 @@ namespace Wisp
                 }
                 Cover(); Place();
                 await Ready();
-                if (Core != null) { if (Core.IsSuspended) Core.Resume(); Core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Normal; }
                 Asleep = false; Tell();
             }
             catch (Exception e) { App.Log(e); }
@@ -262,19 +261,17 @@ namespace Wisp
         public DateTime Opened = DateTime.MaxValue;
 
         // Pointing at a tab that was let go of starts loading it, so it is nearly ready by the click
-        public void Peek() { try { if (Core?.IsSuspended == true) { Core.Resume(); Asleep = false; Left = DateTime.UtcNow; Tell(); return; } } catch { } if (View == null && Asleep && !OnStart) { Asleep = false; Left = DateTime.UtcNow; again = shot != null; Go(Url); } }
+        public void Peek() { if (View == null && Asleep && !OnStart) { Asleep = false; Left = DateTime.UtcNow; again = shot != null; Go(Url); } }
 
-        bool written;
-        // Pauses the page. "unload" lets go of it completely; it loads again when the tab is opened.
-        public async Task Sleep(bool unload)
+        // Lets go of the page; it loads again when the tab is opened. Never one that somebody typed into, that plays something or that is downloading.
+        public async Task Sleep()
         {
-            if (Core == null || Active || Downloading || InUse && Store.On("sound")) return;
+            if (Core == null || Active || Loading || Downloading || InUse && Store.On("sound")) return;
             try
             {
-                // Remember the spot on the page, and whether something was typed into it, while the page can still answer
-                if (!Core.IsSuspended && !Loading) { var y = await Core.ExecuteScriptAsync("[...document.querySelectorAll('input,textarea')].some(e=>!/^(hidden|submit|button|checkbox|radio)$/.test(e.type)&&e.value!==e.defaultValue)?-1:Math.round(scrollY)"); written = y == "-1"; int.TryParse(y, out scroll); if (Active || Core == null) return; }
-                if (unload && !Loading) { if (written) return; Unload(); Asleep = true; Tell(); return; }
-                if (!Asleep && await Core.TrySuspendAsync()) { if (Active) { Core.Resume(); return; } Asleep = true; Tell(); }
+                var c = Core; var asking = c.ExecuteScriptAsync("[...document.querySelectorAll('input,textarea')].some(e=>!/^(hidden|submit|button|checkbox|radio)$/.test(e.type)&&e.value!==e.defaultValue)||[...document.querySelectorAll('[contenteditable]')].some(e=>e.isContentEditable&&e.textContent.trim())?-1:Math.round(scrollY)");
+                if (await Task.WhenAny(asking, Task.Delay(3000)) != asking || !int.TryParse(await asking, out var at) || at < 0) return;
+                if (Active || Core != c || Loading) return; scroll = at; Unload(); Asleep = true; Tell();
             }
             catch { }
         }
@@ -350,7 +347,6 @@ namespace Wisp
         [System.Runtime.InteropServices.DllImport("psapi.dll")] static extern bool GetProcessMemoryInfo(IntPtr h, ref Counters c, int size);
         [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern IntPtr OpenProcess(int access, bool inherit, int id);
         [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
-        public static bool Lowering = true;
         [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] public struct Spot { public int X, Y; }
         [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool GetCursorPos(out Spot p);
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int t, uint f);

@@ -94,7 +94,12 @@ namespace Wisp
             catch { }
         }
 
-        static void Later(string what) { dirty.Add(what); saver.Stop(); saver.Start(); }
+        // The history is one large file, so it isn't written again for every single page
+        static void Later(string what)
+        {
+            var slow = what == "history" && dirty.All(d => d == "history"); dirty.Add(what); if (slow && saver.IsEnabled) return;
+            saver.Stop(); saver.Interval = TimeSpan.FromSeconds(slow ? 30 : 2); saver.Start();
+        }
         static readonly object disk = new object();
         public static void Flush(bool later = false)
         {

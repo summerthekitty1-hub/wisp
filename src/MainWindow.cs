@@ -139,7 +139,6 @@ namespace Wisp
             if (full && WindowState != WindowState.Minimized) { var h = new WindowInteropHelper(this).Handle; if (!Native.Fills(h)) Native.PlaceAt(h, Native.ScreenOf(h)); } // back from the taskbar
             Edges();
             max.Content = Look.Icon(WindowState == WindowState.Maximized ? I.Restore : I.Max, 10, null, 11);
-            if (Current?.Core != null) Current.Core.MemoryUsageTargetLevel = WindowState == WindowState.Minimized && !Current.Playing ? Microsoft.Web.WebView2.Core.CoreWebView2MemoryUsageTargetLevel.Low : Microsoft.Web.WebView2.Core.CoreWebView2MemoryUsageTargetLevel.Normal;
         }
 
         // A blinking text cursor keeps the window drawing all the time. Like elsewhere in Windows, it stops blinking when nobody has typed for a while; the next key starts it again.
@@ -276,25 +275,20 @@ namespace Wisp
         {
             if (Current?.Fresh == true && Current.Core != null && address.Text == "" && startPage.Typed == "" && ((DateTime.UtcNow - warmed).TotalSeconds > 60 || Current.Unwanted)) Current.Unload();
             var others = Tabs.Where(x => x != Current && x.View != null).OrderBy(x => x.Left).ToList();
-            if (!IsActive) Play.Balance(); if (Me == this) await Engine.Clean();
-            // During a game, tabs nobody sees or hears are paused, and the page in view is left completely alone
-            if (!All.Any(w => w.IsActive) && Store.On("game") && Play.Game()) { foreach (var t in others) if (!t.Asleep && !t.Loading && (DateTime.UtcNow - t.Left).TotalSeconds > 30) await t.Sleep(false); return; }
+            if (!IsActive) Play.Balance(); if (Me == this) await Engine.Clean(); if (Current != null && others.Count > 0) await Current.Watch();
             if (Store.On("sleep"))
             {
                 var s = Store.Str("sleepAfter"); var minutes = s.StartsWith("1 h") ? 60 : int.Parse(s.Split(' ')[0]);
-                foreach (var t in others) if ((DateTime.UtcNow - t.Left).TotalMinutes >= minutes) await t.Sleep(false);
-               
+                foreach (var t in others) if ((DateTime.UtcNow - t.Left).TotalMinutes >= minutes) await t.Sleep();
             }
-            // Over the limit: pause the tabs in the background and let Windows pack their memory away. They stay loaded, so they come back right away.
-            if (!int.TryParse(Store.Str("limit").Split(' ')[0], out var limit)) return;
-            var tight = Native.RamUsed() > 88;
-            if (others.Any(t => !t.Asleep && (DateTime.UtcNow - t.Left).TotalSeconds > 30) && Engine.Memory() > limit * 1048576L)
-                foreach (var t in others) if (!t.Asleep && (DateTime.UtcNow - t.Left).TotalSeconds > 30) await t.Sleep(false);
-           
-            // Too many paused tabs, or a PC that is nearly out of memory: let go of the ones that haven't been used for longest
-            var spare = others.Count(t => t.Asleep) - (tight ? 0 : Math.Max(4, limit / 25));
-            foreach (var t in others) { if (spare <= 0) break; if (!t.Asleep || (DateTime.UtcNow - t.Left).TotalSeconds < 30) continue; await t.Sleep(true); if (t.View == null) spare--; }
+            // Over the limit: let go of tabs that haven't been used for a while, longest first. That really frees their memory, where pausing them would have Windows write it to the disk.
+            // They keep their picture and place, and load again when pointed at.
+            if (!int.TryParse(Store.Str("limit").Split(' ')[0], out var limit)) { Heavy = false; return; }
+            var tight = Native.RamUsed() > 88; var wait = tight ? 30 : All.Any(w => w.Current?.Lively == true) ? 120 : 300; var most = Math.Max(300, limit); Heavy = Engine.Memory() >> 20 > most * 2 / 3;
+            foreach (var t in others) { if (Engine.Memory() >> 20 <= most && !tight) break; if (t.Loading || (DateTime.UtcNow - t.Left).TotalSeconds < wait) continue; await t.Sleep(); if (t.View == null) await Task.Delay(400); }
         }
+        // Tabs may have to be let go of, so they get a picture to show when they come back
+        public bool Heavy;
 
         DateTime away = DateTime.UtcNow;
         // Typing is a sign that a website is next, so the web engine gets a head start
@@ -701,7 +695,7 @@ namespace Wisp
             s.Children.Add(Look.Row("Reload", "", () => Do(() => { if (t.Core != null) t.Core.Reload(); })));
             s.Children.Add(Look.Row("Duplicate", "", () => Do(() => Open(t.Url, true, t))));
             s.Children.Add(Look.Row(t.Muted ? "Unmute" : "Mute", "", () => Do(() => Mute(t))));
-            if (t != Current && !t.Asleep) s.Children.Add(Look.Row("Put to sleep", "", () => Do(async () => { await t.Sleep(false); })));
+            if (t != Current && !t.Asleep) s.Children.Add(Look.Row("Put to sleep", "", () => Do(async () => { await t.Sleep(); })));
             s.Children.Add(Look.Row("Bring back closed tab", "Ctrl+Shift+T", () => Do(Reopen)));
             if (Tabs.Count > 1) s.Children.Add(Look.Row("Move to a new window", "", () => Do(() => { var w = new MainWindow(new string[0], true) { WindowStartupLocation = WindowStartupLocation.Manual, Left = Left + 40, Top = Top + 40, Width = WindowState == WindowState.Maximized ? RestoreBounds.Width : ActualWidth, Height = WindowState == WindowState.Maximized ? RestoreBounds.Height : ActualHeight }; w.Take(t, 0); w.Show(); })));
             if (Tabs.Count > 1) s.Children.Add(Look.Row("Close other tabs", "", () => Do(() => CloseMany(Tabs.Where(x => x != t).ToList()))));

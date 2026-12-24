@@ -29,11 +29,13 @@ namespace Wisp
         public static async Task Start()
         {
             var flags = new List<string>();
+            // Videos keep up to 150 MB of already loaded data by default. This is still plenty for the sharpest ones.
+            flags.Add("--mse-video-buffer-size-limit-mb=64");
             if (!Store.On("gpu")) flags.Add("--disable-gpu");
             if (!Store.On("motion")) flags.Add("--force-prefers-reduced-motion");
             if (Store.On("lean")) flags.Add("--enable-low-end-device-mode");
 #if SELFTEST
-            if (Environment.GetEnvironmentVariable("WISP_FLAGS") is string more) { flags.Clear(); flags.Add(more); }
+            if (Environment.GetEnvironmentVariable("WISP_FLAGS") is string more && more.Trim() != "") { flags.Clear(); flags.Add(more); }
 #endif
             var scheme = new CoreWebView2CustomSchemeRegistration("diglett") { TreatAsSecure = true, HasAuthorityComponent = true };
             var opt = new CoreWebView2EnvironmentOptions(string.Join(" ", flags), null, null, false, new List<CoreWebView2CustomSchemeRegistration> { scheme }) { AreBrowserExtensionsEnabled = true };
@@ -51,17 +53,10 @@ namespace Wisp
             var f = Store.Str("folder"); if (f != "" && Directory.Exists(f)) p.DefaultDownloadFolderPath = f;
         }
 
-        // Has pages throw away what they no longer need. This really frees memory; nothing is pushed out to the disk.
-        public static bool Cleaning = true, Purging = true; static DateTime purged;
+        // Has a tab that was left throw away what it no longer needs. This really frees memory; nothing is pushed out to the disk.
         public static async Task Clean()
         {
-            try
-            {
-                var win = MainWindow.Me; var now = win.Current; if (Env == null) return;
-                foreach (var t in MainWindow.Every.ToList()) if (Cleaning && !t.Active && !t.Cleaned && t.Core != null && !t.Loading && !t.Asleep && !t.Core.IsSuspended && (DateTime.UtcNow - t.Left).TotalSeconds > 5) { t.Cleaned = true; await Task.WhenAny(t.Core.CallDevToolsProtocolMethodAsync("HeapProfiler.collectGarbage", "{}"), Task.Delay(1500)); }
-                if (!Purging || now?.Core == null || now.Loading || now.Fresh || now.Opened == DateTime.MaxValue || now.Opened < purged && (DateTime.UtcNow - purged).TotalMinutes < 5 || (DateTime.UtcNow - now.Opened).TotalSeconds < 5 || Native.IdleSeconds() < 3 || MainWindow.Every.Any(t => t.Lively)) return;
-                purged = DateTime.UtcNow; await Task.WhenAny(now.Core.CallDevToolsProtocolMethodAsync("Memory.simulatePressureNotification", "{\"level\":\"critical\"}"), Task.Delay(1500));
-            }
+            try { foreach (var t in MainWindow.Every.ToList()) if (!t.Active && !t.Cleaned && t.Core != null && !t.Loading && !t.Lively && (DateTime.UtcNow - t.Left).TotalSeconds > 5) { t.Cleaned = true; await Task.WhenAny(t.Core.CallDevToolsProtocolMethodAsync("HeapProfiler.collectGarbage", "{}"), Task.Delay(1500)); } }
             catch (Exception e) { App.Log(e); }
         }
 
