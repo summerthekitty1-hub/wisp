@@ -85,10 +85,6 @@ namespace Wisp
             foreach (var old in saved.Where(s => s.Value.folder.EndsWith("\\ublock")).Select(s => s.Key).ToList()) { try { await (await Real(old)).RemoveAsync(); } catch { } saved.Remove(old); Save(); }
             await Refresh();
         }
-                saved[e.Id] = new Saved { folder = BlockerDir }; Save(); await Refresh();
-            }
-            if (Blocker != null && Blocker.Enabled != Store.On("block")) await Enable(Blocker, Store.On("block"));
-        }
 
         static async Task<CoreWebView2BrowserExtension> Real(string id) => (await Engine.Profile.GetBrowserExtensionsAsync()).First(e => e.Id == id);
         static void Save() => Store.Write("extensions.json", saved);
