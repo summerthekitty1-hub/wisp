@@ -3,6 +3,19 @@ on:
   push: { branches: [lab] }
 permissions: { contents: write }
 jobs:
+  game:
+    if: contains(github.event.head_commit.message, 'game')
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: |
+          dotnet build Wisp.csproj -c Release -p:SelfTest=true -p:Bench=true -o bnew -v q; if ($LASTEXITCODE) { exit 1 }
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /out:fakegame.exe bench\FakeGame.cs; if ($LASTEXITCODE) { exit 1 }
+          New-Item -ItemType Directory pics -Force | Out-Null; $env:WISP_MODE = 'game'; $env:WISP_GAME = "$pwd\fakegame.exe"; $env:WISP_TEST = "$pwd\pics\log.txt"
+          $p = Start-Process bnew/Wisp.exe -PassThru; if (-not $p.WaitForExit(500000)) { 'TIMED OUT' | Add-Content pics/log.txt; Stop-Process -Name Wisp,fakegame -Force -ErrorAction Ignore }
+          "=== tabs"; Get-Content pics/log.txt; Get-Content "$env:TEMP\wisp-selftest\errors.txt" -ErrorAction Ignore
   perf:
     if: contains(github.event.head_commit.message, 'perf')
     runs-on: windows-latest

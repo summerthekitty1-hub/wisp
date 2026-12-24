@@ -22,6 +22,7 @@ namespace Wisp
         {
             void Say(string s) => File.AppendAllText(to, s + "\r\n");
             Store.Set("warn", false);
+            if (Environment.GetEnvironmentVariable("WISP_MODE") == "game") { try { await Gaming(Say); } catch (Exception e) { Say("Z FAIL " + e); } Process.GetProcessesByName("fakegame").ToList().ForEach(p => p.Kill()); Close(); return; }
             if (Environment.GetEnvironmentVariable("WISP_MODE") == "perf") { Say("Z speed engine ready after start " + (int)(DateTime.Now - Process.GetCurrentProcess().StartTime).TotalMilliseconds + "ms"); try { await Perf(Say, to); } catch (Exception e) { Say("Z FAIL " + e); } Close(); return; }
             if (Environment.GetEnvironmentVariable("WISP_MODE") == "tabs") { try { await Speed(Say, to); } catch (Exception e) { Say("Z FAIL " + e); } Close(); return; }
             if (Environment.GetEnvironmentVariable("WISP_MODE") == "keys") { try { await PressKeys(Say); } catch (Exception e) { Say("FAIL " + e); } Close(); return; }
@@ -41,6 +42,21 @@ namespace Wisp
             async Task Frames(string n) { var q = "(()=>{const v=document.querySelector('video');if(!v)return'no video';const p=v.getVideoPlaybackQuality();return [v.currentTime.toFixed(1),p.totalVideoFrames,p.droppedVideoFrames].join(' ')})()"; Say("video " + n + " " + await Js(q)); }
             await Frames("start"); await Task.Delay(10000); await Frames("10s normal"); await Trim(); await Task.Delay(500); await Frames("just after trim"); await Task.Delay(7000); await Frames("10s with trim"); Mem("video");
             Close();
+        }
+
+        async Task Gaming(Action<string> say)
+        {
+            async Task<string> Js(string c) => await Current.Core.ExecuteScriptAsync(c); var root = Environment.GetEnvironmentVariable("WISP_GAME"); Activate(); await Task.Delay(1500); Left = 0; Top = 0;
+            Open("https://example.org/?quiet", true, null); await Task.Delay(3000); var quiet = Current; Open("https://example.net/?call", true, null); await Task.Delay(3000); var call = Current; call.Heard = DateTime.UtcNow.AddMinutes(-3); Open("https://example.com/", true, null); await Task.Delay(3000);
+            await Js("(async()=>{document.body.innerHTML='';const c=document.createElement('canvas');c.width=1280;c.height=720;const g=c.getContext('2d');let n=0;const draw=setInterval(()=>{n++;for(let i=0;i<60;i++){g.fillStyle='hsl('+(n*3+i*6)+' 80% 50%)';g.fillRect((i*137+n*5)%1280,(i*71+n*3)%720,160,90)}},33);const a=new AudioContext(),o=a.createOscillator(),gain=a.createGain(),d=a.createMediaStreamDestination();gain.gain.value=.2;o.connect(gain).connect(d);o.start();const s=c.captureStream(30);s.addTrack(d.stream.getAudioTracks()[0]);const r=new MediaRecorder(s,{mimeType:'video/webm;codecs=vp8'});const b=[];r.ondataavailable=e=>b.push(e.data);r.onstop=()=>{clearInterval(draw);const v=document.createElement('video');v.muted=true;v.loop=true;v.autoplay=true;v.style.width='900px';document.body.append(v);v.src=URL.createObjectURL(new Blob(b));v.play()};r.start();setTimeout(()=>r.stop(),12000)})()"); await Task.Delay(15000);
+            for (var i = 0; i < 30 && !(await Js("document.querySelector('video')&&document.querySelector('video').currentTime>1")).Contains("true"); i++) await Task.Delay(1000);
+            await Js("(()=>{window.gaps=[];let l=performance.now();requestAnimationFrame(function f(t){const n=performance.now();gaps.push(n-l);l=n;requestAnimationFrame(f)});window.ticks=0;setInterval(()=>ticks++,100)})()");
+            async Task Run(string n) { await Js("(()=>{const q=document.querySelector('video').getVideoPlaybackQuality();window.q0=[q.totalVideoFrames,q.droppedVideoFrames];gaps.length=0;ticks=0})()"); await Task.Delay(10000); say("Z video " + n + ": " + await Js("(()=>{const q=document.querySelector('video').getVideoPlaybackQuality(),g=[...gaps].sort((a,b)=>a-b);return 'frames '+(q.totalVideoFrames-q0[0])+' dropped '+(q.droppedVideoFrames-q0[1])+', screen updates '+g.length+' slowest '+Math.round(g[g.length-1]||0)+'ms 99% under '+Math.round(g[Math.floor(g.length*.99)]||0)+'ms, timers '+ticks+', '+document.visibilityState})()") + " boosted " + Play.Boosted + " game " + Play.Game()); }
+            async Task<Process> Start(string how) { var p = Process.Start(new ProcessStartInfo(root, how) { UseShellExecute = false }); await Task.Delay(3500); return p; }
+            await Run("alone, in front");
+            foreach (var on in new[] { false, true, false, true }) { Store.Set("game", on); var g = await Start("side"); await Task.Delay(6000); await Run("next to a busy game, smooth=" + on); try { var o = System.IO.File.ReadAllText(root + ".txt"); say("Z load game speed smooth=" + on + " " + o); } catch { } g.Kill(); await Task.Delay(1500); Activate(); await Task.Delay(1500); }
+            Store.Set("game", true); quiet.Left = call.Left = DateTime.UtcNow.AddMinutes(-1); { var g = await Start("full"); await Task.Delay(12000); await Run("fully covered by a game"); say((quiet.Asleep ? "Z ok   " : "Z FAIL ") + "silent hidden tab is paused"); say((!call.Asleep ? "Z ok   " : "Z FAIL ") + "tab with recent sound stays awake"); say((!Current.Asleep && !Current.Core.IsSuspended ? "Z ok   " : "Z FAIL ") + "watched tab stays awake"); g.Kill(); await Task.Delay(1500); Activate(); await Task.Delay(1500); }
+            say((Play.Boosted == 0 ? "Z ok   " : "Z FAIL ") + "back to normal in front, boosted " + Play.Boosted); await Run("alone again"); say("Z ok   done");
         }
 
         async Task Perf(Action<string> say, string to)

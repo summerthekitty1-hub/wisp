@@ -36,6 +36,13 @@ namespace Wisp
         public string Host => Uri.TryCreate(Url, UriKind.Absolute, out var u) && u.Scheme.StartsWith("http") ? u.Host : null;
         void Tell() => Changed?.Invoke(this);
 
+        // Sound that stopped a moment ago may only be a quiet part of a call or a stream, and a page that uses the microphone is in one
+        public DateTime Heard; bool talking, watching;
+        public bool InUse => Playing || talking || (DateTime.UtcNow - Heard).TotalMinutes < 10;
+        public bool Lively => Playing || talking || Active && watching;
+        // Videos without sound count too
+        public async Task Watch() { var on = false; try { if (Core != null && !Internal && !Core.IsSuspended) on = await Core.ExecuteScriptAsync("[...document.querySelectorAll('video')].some(v=>!v.paused&&!v.ended&&v.readyState>2)") == "true"; } catch { } watching = on; }
+
         public Task Ready() => making ?? (making = Make());
 
         async Task Make()
@@ -63,7 +70,7 @@ namespace Wisp
             c.HistoryChanged += (o, e) => { if (guess != null) return; if (stale) { stale = false; _ = c.CallDevToolsProtocolMethodAsync("Page.resetNavigationHistory", "{}"); } Tell(); };
             c.NavigationCompleted += Completed;
             c.FaviconChanged += (o, e) => { if (guess == null) ReadIcon(); };
-            c.IsDocumentPlayingAudioChanged += (o, e) => { if (guess != null) return; Playing = c.IsDocumentPlayingAudio; Tell(); };
+            c.IsDocumentPlayingAudioChanged += (o, e) => { if (guess != null) return; Playing = c.IsDocumentPlayingAudio; Heard = DateTime.UtcNow; Tell(); Play.Balance(); };
             c.ContainsFullScreenElementChanged += (o, e) => { if (Active) MainWindow.Me.FullScreen(c.ContainsFullScreenElement); };
             c.WindowCloseRequested += (o, e) => { if (guess == null) MainWindow.Me.Close(this); };
             c.NewWindowRequested += NewWindow;
@@ -165,7 +172,7 @@ namespace Wisp
             nav = e.NavigationId; if (guess != null) { if (!e.Uri.StartsWith("http")) e.Cancel = true; return; }
             // Websites can't open Wisp's own pages
             if (e.Uri.StartsWith("wisp:") && !ours && !Internal && e.NavigationKind != CoreWebView2NavigationKind.BackOrForward) { e.Cancel = true; return; }
-            ours = false; Loading = true; Tell();
+            ours = false; Loading = true; if (e.NavigationKind != CoreWebView2NavigationKind.Reload) talking = false; Tell();
         }
 
         void Completed(object o, CoreWebView2NavigationCompletedEventArgs e)
@@ -200,6 +207,7 @@ namespace Wisp
             if (guess != null) { e.State = CoreWebView2PermissionState.Deny; e.SavesInProfile = false; return; }
             var k = e.PermissionKind;
             var rule = k == CoreWebView2PermissionKind.Camera || k == CoreWebView2PermissionKind.Microphone ? "camera" : k == CoreWebView2PermissionKind.Geolocation ? "location" : k == CoreWebView2PermissionKind.Notifications ? "notify" : null;
+            if (rule == "camera" && Store.Str(rule) != "Block") talking = true;
             if (rule != null && Store.Str(rule) == "Block") { e.State = CoreWebView2PermissionState.Deny; e.SavesInProfile = false; }
         }
 
@@ -253,7 +261,7 @@ namespace Wisp
         // Pauses the page. "unload" lets go of it completely; it loads again when the tab is opened.
         public async Task Sleep(bool unload)
         {
-            if (Core == null || Active || Downloading || Playing && Store.On("sound")) return;
+            if (Core == null || Active || Downloading || InUse && Store.On("sound")) return;
             try
             {
                 if (unload && !Loading)
@@ -290,6 +298,8 @@ namespace Wisp
         [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] struct Screen { public int Size; public Box All, Work; public int Flags; }
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, int f);
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr m, ref Screen s);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Box b);
+        public static bool Fills(IntPtr h) { var s = new Screen { Size = System.Runtime.InteropServices.Marshal.SizeOf(typeof(Screen)) }; return GetWindowRect(h, out var b) && GetMonitorInfo(MonitorFromWindow(h, 2), ref s) && b.L <= s.All.L && b.T <= s.All.T && b.R >= s.All.R && b.B >= s.All.B; }
         // How far a maximized window hangs over the edges of its screen
         public static Thickness Overhang(IntPtr h, FrameworkElement e, double scale)
         {
