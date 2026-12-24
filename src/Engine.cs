@@ -31,7 +31,10 @@ namespace Wisp
             var flags = new List<string>();
             if (!Store.On("gpu")) flags.Add("--disable-gpu");
             if (!Store.On("motion")) flags.Add("--force-prefers-reduced-motion");
-            if (Store.Str("memory") == "Maximum") flags.Add("--process-per-site");
+            flags.AddRange(new[] { "--disable-features=SpareRendererForSitePerProcess" });
+#if SELFTEST
+            if (Environment.GetEnvironmentVariable("WISP_FLAGS") is string more) { flags.Clear(); flags.Add(more); }
+#endif
             var scheme = new CoreWebView2CustomSchemeRegistration("wisp") { TreatAsSecure = true, HasAuthorityComponent = true };
             var opt = new CoreWebView2EnvironmentOptions(string.Join(" ", flags), null, null, false, new List<CoreWebView2CustomSchemeRegistration> { scheme }) { AreBrowserExtensionsEnabled = true };
             Extensions.SwapUpdates();
@@ -48,14 +51,14 @@ namespace Wisp
             var f = Store.Str("folder"); if (f != "" && Directory.Exists(f)) p.DefaultDownloadFolderPath = f;
         }
 
-        // Memory used by Wisp and all of its web processes
+        // Memory used by Wisp and all of its web processes, counted the way Task Manager does
         public static long Memory()
         {
             long sum = 0;
             try
             {
-                sum = Process.GetCurrentProcess().PrivateMemorySize64;
-                foreach (var p in Env.GetProcessInfos()) try { sum += Process.GetProcessById(p.ProcessId).PrivateMemorySize64; } catch { }
+                sum = Native.InRam(Process.GetCurrentProcess().Id);
+                if (Live() != null) foreach (var p in Env.GetProcessInfos()) sum += Native.InRam(p.ProcessId);
             }
             catch { }
             return sum;
@@ -71,16 +74,22 @@ namespace Wisp
     // Extensions added by the user
     static class Extensions
     {
-        class Saved { public string folder { get; set; } public bool pinned { get; set; } }
+        class Saved { public string folder { get; set; } public bool pinned { get; set; } public bool off { get; set; } }
         static Dictionary<string, Saved> saved = new Dictionary<string, Saved>();
         public static List<Ext> All = new List<Ext>();
         public static event Action Changed;
         static string Dir => Path.Combine(Store.Main, "Extensions");
         static readonly HttpClient web = new HttpClient { Timeout = TimeSpan.FromSeconds(90) };
 
-        public static async Task Start()
+        // The buttons can show before the web engine is running
+        public static void Preload()
         {
             saved = Store.Read<Dictionary<string, Saved>>("extensions.json") ?? saved;
+            foreach (var s in saved) if (Directory.Exists(s.Value.folder)) try { All.Add(Describe(s.Key, "Extension", !s.Value.off, s.Value)); } catch (Exception e) { App.Log(e); }
+        }
+
+        public static async Task Start()
+        {
             // Early versions of Wisp came with uBlock built in. Take that copy out.
             foreach (var old in saved.Where(s => s.Value.folder.EndsWith("\\ublock")).Select(s => s.Key).ToList()) { try { await (await Real(old)).RemoveAsync(); } catch { } saved.Remove(old); Save(); }
             await Refresh();
@@ -94,14 +103,14 @@ namespace Wisp
             var list = new List<Ext>();
             foreach (var c in await Engine.Profile.GetBrowserExtensionsAsync())
                 if (saved.TryGetValue(c.Id, out var s) && Directory.Exists(s.folder))
-                    try { list.Add(Describe(c, s)); } catch (Exception e) { App.Log(e); }
+                    try { { s.off = !c.IsEnabled; list.Add(Describe(c.Id, c.Name, c.IsEnabled, s)); } } catch (Exception e) { App.Log(e); }
             All = list; Changed?.Invoke();
         }
 
-        static Ext Describe(CoreWebView2BrowserExtension c, Saved s)
+        static Ext Describe(string id, string name, bool on, Saved s)
         {
             var m = Manifest(s.folder);
-            var x = new Ext { Enabled = c.IsEnabled, Id = c.Id, Folder = s.folder, Pinned = s.pinned, Name = Words(s.folder, m, Str(m, "name")) ?? c.Name, About = Words(s.folder, m, Str(m, "description")) ?? "", Version = Str(m, "version") };
+            var x = new Ext { Enabled = on, Id = id, Folder = s.folder, Pinned = s.pinned, Name = Words(s.folder, m, Str(m, "name")) ?? name, About = Words(s.folder, m, Str(m, "description")) ?? "", Version = Str(m, "version") };
             var act = Map(m, "action") ?? Map(m, "browser_action") ?? Map(m, "page_action");
             x.Popup = act == null ? null : Str(act, "default_popup");
             x.Options = Str(m, "options_page") ?? (Map(m, "options_ui") is Dictionary<string, object> o ? Str(o, "page") : null);
@@ -258,7 +267,7 @@ if(self.document){T.create=(o,cb)=>{open(new URL((o&&o.url)||'about:blank',locat
             if (e.Folder.StartsWith(Dir)) try { Directory.Delete(e.Folder, true); } catch { }
             await Refresh();
         }
-        public static async Task Enable(Ext e, bool on) { await (await Real(e.Id)).EnableAsync(on); await Refresh(); }
+        public static async Task Enable(Ext e, bool on) { await (await Real(e.Id)).EnableAsync(on); await Refresh(); Save(); }
         public static void Pin(Ext e, bool on) { e.Pinned = saved[e.Id].pinned = on; Save(); Changed?.Invoke(); }
         public static void Drop(string folder) { try { if (folder.StartsWith(Dir)) Directory.Delete(folder, true); } catch { } }
 

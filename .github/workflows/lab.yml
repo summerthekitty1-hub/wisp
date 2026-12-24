@@ -1,0 +1,16 @@
+name: Measure memory
+on:
+  push: { branches: [lab] }
+permissions: { contents: write }
+jobs:
+  lab:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: |
+          dotnet build Wisp.csproj -c Release -p:SelfTest=true -p:Bench=true -o bnew; if ($LASTEXITCODE) { exit 1 }
+          New-Item -ItemType Directory shots -Force | Out-Null
+          $sets = [ordered]@{ plain=' '; nospare='--disable-features=SpareRendererForSitePerProcess'; lowend='--disable-features=SpareRendererForSitePerProcess --enable-low-end-device-mode'; limit='--disable-features=SpareRendererForSitePerProcess --enable-low-end-device-mode --renderer-process-limit=2' }
+          foreach ($k in $sets.Keys) { $env:WISP_FLAGS = $sets[$k]; $env:WISP_TEST = "$pwd\\shots\\$k.txt"; $p = Start-Process bnew/Wisp.exe -PassThru; if (-not $p.WaitForExit(330000)) { 'TIMED OUT' | Add-Content "shots/$k.txt"; Stop-Process -Name Wisp -Force }; Start-Sleep 4; "=== $k"; Get-Content "shots/$k.txt"; Get-Content "$env:TEMP\\wisp-selftest\\errors.txt" -ErrorAction Ignore }

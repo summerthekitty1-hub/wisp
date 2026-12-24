@@ -8,24 +8,23 @@ using System.Windows;
 
 namespace Wisp
 {
-    // Times the same steps in two versions of Wisp
+    // Measures memory in everyday situations
     partial class MainWindow
     {
         async Task Check(string to)
         {
             void Say(string s) => File.AppendAllText(to, s + "\r\n");
-            double Since() => (DateTime.Now - Process.GetCurrentProcess().StartTime).TotalMilliseconds;
-            bool Up() => Current?.Core != null && Current.View.IsVisible && !Current.Loading && Current.Core.DocumentTitle == "New tab";
-            while (!Up()) await Task.Delay(5); Say("start " + (int)Since()); await Task.Delay(6000);
-            for (var i = 0; i < 6; i++) { var w = Stopwatch.StartNew(); Open(Pages.Start, true, null); while (!Up()) await Task.Delay(1); Say("newtab " + w.ElapsedMilliseconds); await Task.Delay(3500); }
-            foreach (var u in new[] { "Zandvoort", "Real_Madrid_CF", "Monaco" })
-            {
-                Open(Pages.Start, true, null); await Task.Delay(3500); var done = new TaskCompletionSource<bool>(); Current.Core.NavigationCompleted += (s, e) => done.TrySetResult(true);
-                var w = Stopwatch.StartNew(); Navigate("https://en.wikipedia.org/wiki/" + u); await Task.WhenAny(done.Task, Task.Delay(20000)); Say("page " + w.ElapsedMilliseconds);
-            }
-            for (var i = 0; i < 40; i++) Add(new Tab { Title = "Tab " + i, Url = "https://site" + i + ".com/", Asleep = true }, Tabs.Count);
-            await Task.Delay(1500); var d = Stopwatch.StartNew(); for (var i = 0; i < 40; i++) { Current.Title = "Changed " + i; DrawNow(); UpdateLayout(); } Say("draw " + (d.Elapsed.TotalMilliseconds / 40).ToString("0.0"));
-            Say("memory " + Engine.Memory() / 1048576); Store.Set("warn", false); Close();
+            string Parts() => (Native.InRam(Process.GetCurrentProcess().Id) >> 20) + " app" + (Tabs.Any(t => t.Core != null) ? string.Concat(Engine.Env.GetProcessInfos().Select(p => " " + (Native.InRam(p.ProcessId) >> 20) + " " + p.Kind)) : "");
+            async Task Size(string name, int wait) { await Task.Delay(wait); Say("MEM " + name + " " + (Engine.Memory() >> 20) + " = " + Parts()); }
+            async Task Web(string url) { var w = Stopwatch.StartNew(); await Current.Ready(); var done = new TaskCompletionSource<bool>(); Current.Core.NavigationCompleted += (s, e) => done.TrySetResult(true); Navigate(url); await Task.WhenAny(done.Task, Task.Delay(25000)); Say("load " + url + " " + w.ElapsedMilliseconds); }
+            Store.Set("limit", "No limit"); Say("start " + (int)(DateTime.Now - Process.GetCurrentProcess().StartTime).TotalMilliseconds); await Size("start", 10000);
+            var n = Stopwatch.StartNew(); Open(Pages.Start, true, null); UpdateLayout(); Say("newtab " + n.ElapsedMilliseconds);
+            await Web("https://en.wikipedia.org/wiki/Zandvoort"); await Size("one-wikipedia", 20000);
+            await Web("https://www.youtube.com/"); await Size("one-youtube", 20000);
+            await Web("https://en.wikipedia.org/wiki/Monaco"); foreach (var u in new[] { "Real_Madrid_CF", "Max_Verstappen", "Formula_One", "Web_browser" }) { Open(Pages.Start, true, null); await Web("https://en.wikipedia.org/wiki/" + u); }
+            await Size("five-tabs", 20000); Store.Set("limit", "200 MB"); await Size("five-tabs-limit", 75000); Say("still loaded " + Tabs.Count(t => t.View != null) + " of " + Tabs.Count);
+            Open(Pages.Start, true, null); foreach (var t in Tabs.ToList()) if (t != Current) Close(t); await Size("all-closed", 10000); await Web("https://en.wikipedia.org/wiki/Zandvoort"); Say("again " + Current.Title); await Size("again", 15000);
+            Store.Set("warn", false); Close();
         }
     }
 }

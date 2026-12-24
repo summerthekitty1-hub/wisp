@@ -39,10 +39,11 @@ namespace Wisp
         readonly Button back, forward, reload, home, star, menu, download, puzzle, addExt, min, max, shut;
         readonly StackPanel left = new StackPanel { Orientation = Orientation.Horizontal }, right = new StackPanel { Orientation = Orientation.Horizontal }, pins = new StackPanel { Orientation = Orientation.Horizontal }, captions = new StackPanel { Orientation = Orientation.Horizontal };
         readonly Border addressBox = new Border { CornerRadius = new CornerRadius(10), Height = 36 };
-        readonly DispatcherTimer sleeper = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+        readonly DispatcherTimer sleeper = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
         readonly string[] startLinks;
         readonly List<Popup> cards = new List<Popup>();
-        readonly Task engine;
+        readonly Task engine; public Task Engined => engine;
+        readonly StartPage startPage = new StartPage();
         bool typing, full, closing;
         WindowState before;
 
@@ -51,7 +52,7 @@ namespace Wisp
 
         public MainWindow(string[] links)
         {
-            Me = this; startLinks = links; engine = Engine.Start();
+            Me = this; startLinks = links; engine = Engine.Start(); if (!Store.Private) Extensions.Preload();
             Title = "Wisp"; FontFamily = App.Font; FontSize = 14; MinWidth = 480; MinHeight = 320; UseLayoutRounding = true;
             Icon = BitmapFrame.Create(new Uri("pack://application:,,,/Wisp;component/wisp.ico"));
             this.Res(BackgroundProperty, "Bar").Res(ForegroundProperty, "Ink");
@@ -79,7 +80,7 @@ namespace Wisp
 
             address.SetResourceReference(StyleProperty, "Plain"); AutomationProperties.SetName(address, "Search or type an address");
             hint.IsHitTestVisible = false; hint.Margin = new Thickness(3, 0, 0, 0);
-            address.TextChanged += (s, e) => { hint.Visibility = address.Text == "" ? Visibility.Visible : Visibility.Collapsed; if (typing) Suggest(); };
+            address.TextChanged += (s, e) => { hint.Visibility = address.Text == "" ? Visibility.Visible : Visibility.Collapsed; if (typing) { Suggest(); if (address.Text != "") Warm(); } };
             address.PreviewMouseLeftButtonDown += (s, e) => { if (!address.IsKeyboardFocusWithin) { address.Focus(); e.Handled = true; } };
             address.GotKeyboardFocus += (s, e) => { CloseCards(); if (Current != null) address.Text = Shown(Current.Url, true); address.SelectAll(); typing = true; };
             address.LostKeyboardFocus += (s, e) => { typing = false; HideTips(); ShowAddress(); };
@@ -89,7 +90,7 @@ namespace Wisp
             Grid.SetRow(toolRow, 1); Grid.SetRow(markRow, 2); Grid.SetRow(content, 3);
             foreach (var e in new UIElement[] { topRow, toolRow, markRow, content }) root.Children.Add(e);
             content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); content.ColumnDefinitions.Add(new ColumnDefinition());
-            Grid.SetColumn(Views, 1); Views.Res(Panel.BackgroundProperty, "Page"); content.Children.Add(sideCol); content.Children.Add(Views);
+            Grid.SetColumn(Views, 1); Views.Res(Panel.BackgroundProperty, "Page"); content.Children.Add(sideCol); content.Children.Add(Views); Grid.SetColumn(startPage, 1); content.Children.Add(startPage); startPage.Go += q => Navigate(q); startPage.Typing += Warm;
             toolRow.Res(Border.BackgroundProperty, "Page"); markRow.Res(Border.BackgroundProperty, "Page"); topRow.Background = Brushes.Transparent;
             Content = root;
 
@@ -133,8 +134,6 @@ namespace Wisp
 
         async Task Begin()
         {
-            try { await engine; }
-            catch (Exception e) { App.Log(e); Look.Ask(this, "Wisp couldn't start its web engine", e.Message, "Close", null); Application.Current.Shutdown(); return; }
             var old = Store.Private ? null : Store.Read<List<Store.OpenTab>>("tabs.json");
             if (startLinks.Length > 0) OpenLinks(startLinks);
             else if (Store.Str("open") == "Last tabs" && old != null && old.Count > 0)
@@ -143,10 +142,12 @@ namespace Wisp
                 Show(Tabs[Math.Max(0, old.FindIndex(o => o.active))]);
             }
             else Open(Pages.Start, true, null);
+            try { await engine; }
+            catch (Exception e) { App.Log(e); Look.Ask(this, "Wisp couldn't start its web engine", e.Message, "Close", null); Application.Current.Shutdown(); return; }
 #if SELFTEST
             if (Environment.GetEnvironmentVariable("WISP_TEST") is string to && !Store.Private) _ = Check(to);
 #endif
-            KeepSpare(); await Task.Delay(20000); await Extensions.CheckUpdates();
+            await Task.Delay(20000); await Extensions.CheckUpdates();
         }
         public void OpenLinks(string[] links)
         {
@@ -155,18 +156,17 @@ namespace Wisp
         }
         public void EngineDied()
         {
-            DropSpare(); foreach (var t in Tabs) { t.Unload(); t.Asleep = t != Current; }
+            foreach (var t in Tabs) { t.Unload(); t.Asleep = t != Current; }
             Engine.Started = false; Dispatcher.BeginInvoke(new Action(async () => { try { await Engine.Start(); Current?.Wake(); } catch (Exception e) { App.Log(e); } }));
         }
 
         // ---------- tabs ----------
         public Tab Open(string url, bool front, Tab from)
         {
-            Tab t = null; if (url == Pages.Start && spare?.Loaded == true) { t = spare; spare = null; } else t = new Tab();
-            var ready = t.Loaded; var at = from != null && Tabs.Contains(from) && (url == null || Store.On("nextTo")) ? Tabs.IndexOf(from) + 1 : Tabs.Count;
+            var t = new Tab(); var at = from != null && Tabs.Contains(from) && (url == null || Store.On("nextTo")) ? Tabs.IndexOf(from) + 1 : Tabs.Count;
             if (url != null) t.Url = url;
             Add(t, at); if (front) Show(t);
-            if (ready) { Pages.Refresh(); KeepSpare(); } else if (url != null) t.Go(url);
+            if (url != null) t.Go(url);
             if (front && url == Pages.Start) FocusAddress();
             return t;
         }
@@ -176,20 +176,6 @@ namespace Wisp
             if (t != Current || t.View == null || !IsActive) return;
             Native.SetFocus(new WindowInteropHelper(this).Handle); t.View.Focus();
         }
-        // One new tab is always open out of sight, so Ctrl+T shows it right away
-        Tab spare; bool sparing;
-        public IEnumerable<Tab> Spares => spare == null ? Enumerable.Empty<Tab>() : new[] { spare };
-        async void KeepSpare()
-        {
-            if (sparing) return; sparing = true;
-            try
-            {
-                await Task.Delay(700); for (var i = 0; i < 40 && Current?.Loading == true; i++) await Task.Delay(250);
-                if (spare == null && !closing && Store.On("ready") && Store.Str("memory") != "Maximum") { spare = new Tab(); spare.Go(Pages.Start); }
-            }
-            finally { sparing = false; }
-        }
-        void DropSpare() { var t = spare; spare = null; t?.Unload(); }
         // Web pages keep the real keyboard focus for a moment while they open or hide, so take it back until it sticks
         async void FocusAddress()
         {
@@ -221,14 +207,25 @@ namespace Wisp
 
         async Task SleepOld()
         {
-            if (!Store.On("sleep")) return;
-            var s = Store.Str("sleepAfter"); var minutes = s.StartsWith("1 h") ? 60 : int.Parse(s.Split(' ')[0]); var memory = Store.Str("memory");
-            foreach (var t in Tabs.ToList().Where(x => x != Current && x.View != null))
+            if (Current?.Fresh == true && address.Text == "" && startPage.Typed == "" && (DateTime.UtcNow - warmed).TotalSeconds > 60) Current.Unload();
+            var others = Tabs.Where(x => x != Current && x.View != null).OrderBy(x => x.Left).ToList();
+            if (Store.On("sleep"))
             {
-                var idle = (DateTime.UtcNow - t.Left).TotalMinutes; if (idle < minutes) continue;
-                await t.Sleep(memory == "Maximum" || memory == "Balanced" && idle > minutes * 2);
+                var s = Store.Str("sleepAfter"); var minutes = s.StartsWith("1 h") ? 60 : int.Parse(s.Split(' ')[0]);
+                foreach (var t in others) if ((DateTime.UtcNow - t.Left).TotalMinutes >= minutes) await t.Sleep(false);
+            }
+            // Over the limit: let go of the tabs that haven't been used for longest
+            if (!int.TryParse(Store.Str("limit").Split(' ')[0], out var limit)) return;
+            foreach (var t in others)
+            {
+                if ((DateTime.UtcNow - t.Left).TotalSeconds < 30 || Engine.Memory() < limit * 1048576L) break;
+                await t.Sleep(true); await Task.Delay(700);
             }
         }
+
+        // Typing is a sign that a website is next, so the web engine gets a head start
+        DateTime warmed;
+        void Warm() { if (Current != null && Current.OnStart && Current.View == null) { warmed = DateTime.UtcNow; _ = Current.Ready(); } }
 
         void TabChanged(Tab t) { Draw(); if (t == Current) Update(); }
 
@@ -378,10 +375,9 @@ namespace Wisp
             {
                 if (key == "theme" || key == "accent" || key == "*") { Look.Apply(); Frame(); foreach (var t in Tabs) if (t.View != null) t.View.DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, Look.PageColor.R, Look.PageColor.G, Look.PageColor.B); }
                 if (key == "layout" || key == "size" || key == "homeBtn" || key == "*") { Chrome(); Arrange(); }
-                if (key == "marks" || key == "bookmarks") MarksBar();
+                if (key == "marks" || key == "bookmarks") MarksBar(); if (startPage.IsVisible) startPage.Fill();
                 if (key == "zoom" || key == "*") foreach (var t in Tabs) if (t.Core != null) t.View.ZoomFactor = double.Parse(Store.Str("zoom").TrimEnd('%')) / 100;
                 Engine.Tune(); Update(); Pages.Refresh();
-                if (key == "ready" || key == "memory" || key == "*") { if (!Store.On("ready") || Store.Str("memory") == "Maximum") DropSpare(); else KeepSpare(); }
             }
             catch (Exception e) { App.Log(e); }
         }
@@ -392,6 +388,7 @@ namespace Wisp
             try { back.IsEnabled = c?.CanGoBack == true; forward.IsEnabled = c?.CanGoForward == true; } catch { }
             var icon = t?.Loading == true ? I.Stop : I.Reload; if (!Equals(reload.Tag, icon)) { reload.Tag = icon; reload.Content = Look.Icon(icon); }
             if (!address.IsKeyboardFocusWithin) ShowAddress();
+            startPage.Visibility = t != null && t.OnStart ? Visibility.Visible : Visibility.Collapsed;
             var marked = t != null && Store.IsMarked(t.Url); star.Visibility = t == null || t.Internal ? Visibility.Collapsed : Visibility.Visible;
             star.SetResourceReference(ForegroundProperty, marked ? "Accent" : "Muted"); if (((Viewbox)star.Content).Child is Canvas cv && cv.Children[0] is System.Windows.Shapes.Path sp) { if (marked) sp.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "Accent"); else sp.Fill = null; }
             addExt.Visibility = !Store.Private && Extensions.StoreId(t?.Url) is string id && Extensions.All.All(x => x.Id != id) ? Visibility.Visible : Visibility.Collapsed;
@@ -420,15 +417,15 @@ namespace Wisp
                 Store.Write("tabs.json", Tabs.Where(t => t.Url.StartsWith("http") || t.Url.StartsWith("wisp:")).Select(t => new Store.OpenTab { title = t.Title, url = t.Url, active = t == Current }).ToList());
             }
             closing = true; SystemEvents.UserPreferenceChanged -= Theme;
-            if (!Store.Private && (Store.On("clear") || Store.On("clearCookies")) && Engine.Profile != null)
+            if (!Store.Private && (Store.On("clear") || Store.On("clearCookies")) && Engine.Started)
             {
                 e.Cancel = true; Hide();
-                try { await Task.WhenAny(Pages.Clear(Store.On("clear"), Store.On("clearCookies")), Task.Delay(5000)); } catch { }
+                try { if (Engine.Profile == null) { var t = new Tab { Url = "about:blank" }; Tabs.Add(t); await t.Ready(); } await Task.WhenAny(Pages.Clear(Store.On("clear"), Store.On("clearCookies")), Task.Delay(5000)); } catch { }
                 Stop(); Close(); return;
             }
             Stop();
         }
-        void Stop() { sleeper.Stop(); DropSpare(); foreach (var t in Tabs) t.Unload(); }
+        void Stop() { sleeper.Stop(); foreach (var t in Tabs) t.Unload(); }
 
         // ---------- address bar ----------
         static readonly Dictionary<string, string[]> Engines = new Dictionary<string, string[]>

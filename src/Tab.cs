@@ -26,7 +26,8 @@ namespace Wisp
         public CoreWebView2 Core => View?.CoreWebView2;
         public bool Internal => Url.StartsWith("wisp:");
         public bool Active => MainWindow.Me.Current == this;
-        public bool Loaded; // the first page has finished opening
+        public bool Fresh; // the engine is warmed up for this tab, but no page has opened yet
+        public bool OnStart => Url.StartsWith(Pages.Start) && (View == null || Fresh);
         public string Host => Uri.TryCreate(Url, UriKind.Absolute, out var u) && u.Scheme.StartsWith("http") ? u.Host : null;
         void Tell() => Changed?.Invoke(this);
 
@@ -34,12 +35,14 @@ namespace Wisp
 
         async Task Make()
         {
-            var v = new WebView2 { DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, Look.PageColor.R, Look.PageColor.G, Look.PageColor.B), Visibility = Active ? Visibility.Visible : Visibility.Hidden };
+            Fresh = Url.StartsWith(Pages.Start); await MainWindow.Me.Engined;
+            var v = new WebView2 { DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, Look.PageColor.R, Look.PageColor.G, Look.PageColor.B), Visibility = Active && !Fresh ? Visibility.Visible : Visibility.Hidden };
             View = v; MainWindow.Me.Views.Children.Add(v);
             await v.EnsureCoreWebView2Async(Engine.Env);
             if (View != v) return;
             var c = v.CoreWebView2; var s = c.Settings;
-            if (!Engine.Started) { Engine.Started = true; Engine.Tune(); LoadExtensions(); }
+            // The web engine quits when the last website closes, so set it up again each time
+            Engine.Tune(); if (!Engine.Started) { Engine.Started = true; LoadExtensions(); }
             v.ZoomFactor = double.Parse(Store.Str("zoom").TrimEnd('%')) / 100;
             s.IsSwipeNavigationEnabled = false; c.IsMuted = Muted;
             c.AddWebResourceRequestedFilter("wisp://*", CoreWebView2WebResourceContext.All);
@@ -67,9 +70,11 @@ namespace Wisp
         {
             try
             {
-                ours = url.StartsWith("wisp:"); Url = url; Tell();
+                ours = url.StartsWith("wisp:"); Url = url;
+                if (OnStart) { Title = "New tab"; Icon = null; Tell(); return; }
+                Fresh = false; Tell();
                 await Ready(); if (Core == null) return;
-                ours = url.StartsWith("wisp:"); Core.Navigate(url);
+                ours = url.StartsWith("wisp:"); Fresh = false; Core.Navigate(url); if (Active) View.Visibility = Visibility.Visible; Tell();
                 if (Active && !url.StartsWith(Pages.Start)) MainWindow.Me.FocusPage(this);
             }
             catch (Exception e) { App.Log(e); }
@@ -86,7 +91,7 @@ namespace Wisp
 
         void Completed(object o, CoreWebView2NavigationCompletedEventArgs e)
         {
-            Loading = false; Loaded = true;
+            Loading = false;
             if (!e.IsSuccess && tryPlain && Url.StartsWith("https://") && (e.WebErrorStatus == CoreWebView2WebErrorStatus.CannotConnect || e.WebErrorStatus == CoreWebView2WebErrorStatus.ConnectionReset || e.WebErrorStatus == CoreWebView2WebErrorStatus.Timeout || e.WebErrorStatus == CoreWebView2WebErrorStatus.ConnectionAborted))
             { tryPlain = false; Go("http://" + Url.Substring(8)); return; }
             tryPlain = false;
@@ -125,7 +130,7 @@ namespace Wisp
         public void Hide()
         {
             Left = DateTime.UtcNow;
-            if (View != null) View.Visibility = Visibility.Hidden;
+            if (Fresh) Unload(); else if (View != null) View.Visibility = Visibility.Hidden;
         }
 
         public async void Wake()
@@ -133,7 +138,7 @@ namespace Wisp
             try
             {
                 if (View == null) { making = null; var url = Url; Asleep = false; Go(url); if (View != null) View.Visibility = Visibility.Visible; return; }
-                View.Visibility = Visibility.Visible;
+                if (!Fresh) View.Visibility = Visibility.Visible;
                 await Ready();
                 if (Core != null && Core.IsSuspended) Core.Resume();
                 Asleep = false; Tell();
@@ -160,7 +165,7 @@ namespace Wisp
 
         public void Unload()
         {
-            var v = View; View = null; making = null; Loading = Playing = false;
+            var v = View; View = null; making = null; Fresh = false; Loading = Playing = false;
             if (v != null) { MainWindow.Me.Views.Children.Remove(v); v.Dispose(); }
         }
     }
@@ -181,6 +186,21 @@ namespace Wisp
             var s = new Screen { Size = System.Runtime.InteropServices.Marshal.SizeOf(typeof(Screen)) }; if (e.ActualWidth < 1 || !GetMonitorInfo(MonitorFromWindow(h, 2), ref s)) return e.Margin;
             Point a = e.PointToScreen(new Point()), b = e.PointToScreen(new Point(e.ActualWidth, e.ActualHeight)); double Fix(double now, double over) => Math.Max(0, Math.Min(24, now + Math.Round(over) / scale));
             return new Thickness(Fix(e.Margin.Left, s.Work.L - a.X), Fix(e.Margin.Top, s.Work.T - a.Y), Fix(e.Margin.Right, b.X - s.Work.R), Fix(e.Margin.Bottom, b.Y - s.Work.B));
+        }
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        struct Counters { public int Size, Faults; public UIntPtr PeakSet, Set, PeakPaged, Paged, PeakNon, Non, File, PeakFile, Private, PrivateSet; public ulong Shared; }
+        [System.Runtime.InteropServices.DllImport("psapi.dll")] static extern bool GetProcessMemoryInfo(IntPtr h, ref Counters c, int size);
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern IntPtr OpenProcess(int access, bool inherit, int id);
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+        public static long InRam(int id)
+        {
+            var h = OpenProcess(0x1000, false, id); if (h == IntPtr.Zero) return 0;
+            try
+            {
+                var c = new Counters(); c.Size = System.Runtime.InteropServices.Marshal.SizeOf(typeof(Counters)); if (GetProcessMemoryInfo(h, ref c, c.Size)) return (long)c.PrivateSet;
+                c.Size -= 16; return GetProcessMemoryInfo(h, ref c, c.Size) ? (long)c.Private : 0; // older Windows
+            }
+            finally { CloseHandle(h); }
         }
         [System.Runtime.InteropServices.DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int s);
     }

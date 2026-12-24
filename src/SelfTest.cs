@@ -72,7 +72,7 @@ namespace Wisp
             await Try("download", async () => { await Js("(()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['hi']));a.download='wisp-test.txt';document.body.append(a);a.click()})()"); await Task.Delay(2500); Say("downloads " + string.Join(",", Downloads.List.Select(d => d.State + " " + d.Path))); await Snap("download"); });
             await Try("memory", async () =>
             {
-                Say("tabs " + Tabs.Count + " memory MB " + Engine.Memory() / 1048576); foreach (var t in Tabs.ToList()) if (t != Current) await t.Sleep(false); await Task.Delay(6000); Say("asleep " + Tabs.Count(t => t.Asleep) + " memory MB " + Engine.Memory() / 1048576);
+                Store.Set("limit", "No limit"); Say("tabs " + Tabs.Count + " memory MB " + Engine.Memory() / 1048576); foreach (var t in Tabs.ToList()) if (t != Current) await t.Sleep(false); await Task.Delay(6000); Say("asleep " + Tabs.Count(t => t.Asleep) + " memory MB " + Engine.Memory() / 1048576);
                 foreach (var t in Tabs.ToList()) if (t != Current) { t.Asleep = false; await t.Sleep(true); } await Task.Delay(6000); Say("unloaded " + Tabs.Count(t => t.View == null) + " memory MB " + Engine.Memory() / 1048576); await Snap("asleep");
                 var z = Tabs.First(t => t.View == null && t.Url.Contains("wikipedia")); Show(z); await Task.Delay(5000); Say("woke " + z.Url + " view=" + (z.View != null) + " title=" + z.Title); await Snap("woke");
             });

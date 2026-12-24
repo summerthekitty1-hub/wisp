@@ -26,7 +26,7 @@ namespace Wisp
             ["sleep"] = true, ["sleepAfter"] = "15 minutes", ["sound"] = true, ["nextTo"] = false, ["switchTo"] = false, ["warn"] = true,
             ["popups"] = true,
             ["tracking"] = "Balanced", ["clear"] = false, ["clearCookies"] = false, ["passwords"] = false, ["autofill"] = false, ["camera"] = "Ask", ["location"] = "Block", ["notify"] = "Block",
-            ["memory"] = "Balanced", ["gpu"] = true, ["ready"] = true, ["showMemory"] = false,
+            ["limit"] = "200 MB", ["gpu"] = true, ["showMemory"] = false,
             ["folder"] = "", ["askSave"] = false, ["showDone"] = true,
         };
         static Dictionary<string, object> values = new Dictionary<string, object>();

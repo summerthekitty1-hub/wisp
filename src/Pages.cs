@@ -63,7 +63,7 @@ namespace Wisp
 
         public static void Refresh()
         {
-            var tabs = MainWindow.Me.Tabs.Concat(MainWindow.Me.Spares).Where(t => t.Internal && t.Core != null && !t.Core.IsSuspended).ToList(); if (tabs.Count == 0) return;
+            var tabs = MainWindow.Me.Tabs.Where(t => t.Internal && t.Core != null && !t.Core.IsSuspended).ToList(); if (tabs.Count == 0) return;
             var json = Store.Json.Serialize(State());
             foreach (var t in tabs) try { t.Core.PostWebMessageAsJson(json); } catch { }
         }
