@@ -1,0 +1,110 @@
+20:45:51 webview 158.0.4370.61
+20:45:57 ok   load https://example.com/ 123ms
+20:45:59 history 1 title Example Domain
+20:46:00 ok   load https://en.wikipedia.org/wiki/Max_Verstappen 874ms
+20:46:04 ok   load https://example.com/ 210ms
+20:46:06 ads before: {"result":{"type":"string","value":"loaded,loaded,loaded,loaded"}}
+20:46:23 ok   chrome passwords imported 3 skipped 1
+20:46:23 ok   firefox passwords imported 1 total 4
+20:46:23 ok   logins file is encrypted; names only in memory True
+20:46:26 ok   key button shows
+20:46:27 ok   login filled in
+20:46:27 ok   another site's login is refused
+20:46:28 ok   load https://example.org/ 316ms
+20:46:29 ok   no key on other sites
+20:46:31 page has a secret in it: false
+20:46:31 ok   who owns an address a.b.kawasaki.jp
+20:46:31 ok   logins stay with their site
+20:46:39 sign-in https://github.com/login "boxes 3, name true, password true" at https://github.com/login
+20:46:47 sign-in https://discord.com/login "boxes 2, name true, password true" at https://discord.com/login
+20:46:56 sign-in https://www.reddit.com/login/ "boxes 0, name false, password false" at https://www.reddit.com/login/
+20:47:04 sign-in https://www.roblox.com/login "boxes 3, name true, password true" at https://www.roblox.com/login
+20:47:12 sign-in https://accounts.google.com/ "boxes 1, name true, password false" at https://accounts.google.com/v3/signin/identifier
+20:47:20 sign-in https://www.twitch.tv/login "boxes 1, name true, password false" at https://www.twitch.tv/login
+20:47:29 sign-in https://store.steampowered.com/login/ "boxes 3, name false, password false" at https://store.steampowered.com/login/
+20:47:37 sign-in https://www.epicgames.com/id/login "boxes 0, name false, password false" at https://www.epicgames.com/id/login
+20:47:45 sign-in https://www.instagram.com/accounts/login/ "boxes 0, name false, password false" at https://www.instagram.com/accounts/login/
+20:47:53 sign-in https://www.netflix.com/login "boxes 2, name true, password true" at https://www.netflix.com/login
+20:48:01 sign-in https://accounts.spotify.com/en/login "boxes 1, name true, password false" at https://accounts.spotify.com/en/login
+20:48:01 ok   load https://example.com/ 233ms
+20:48:06 ok   form that shows up later: "boxes 2, name true, password true"
+20:48:06 ok   load https://example.com/?2 112ms
+20:48:09 ok   sign-up form is left alone: "boxes 3, name false, password false"
+20:48:09 icon discord.com needed False got True shows True
+20:48:10 icon discord.gg needed True got True shows True
+20:48:10 icon www.foxsports.com needed True got True shows True
+20:48:10 icon www.fox.com needed True got True shows True
+20:48:10 icon www.fifa.com needed True got True shows True
+20:48:11 icon www.google.com needed True got True shows True
+20:48:11 icon github.com needed True got True shows True
+20:48:22 add button Visible
+20:48:23 Dark Reader | It will be able to read and change everything on every website. Only add it if you trust it.
+20:48:23 added Dark Reader id same=True popup=ui/popup/index.html options=ui/popup/index.html icon=C:\Users\runneradmin\AppData\Local\Temp\wisp-selftest\Extensions\eimadpbcbfnmbkopoojfekhnkhdbieeh\icons\dr_48.png
+20:48:24 uBlock Origin Lite | It will be able to read and change everything on every website. Only add it if you trust it.
+20:48:25 added uBlock Origin Lite id same=True popup=popup.html options=dashboard.html icon=C:\Users\runneradmin\AppData\Local\Temp\wisp-selftest\Extensions\ddkjiahejlhfcafbddmgiahcphecmpfh\img\icon_32.png
+20:48:29 ok   load https://example.com/ 221ms
+20:48:31 ads with ublock lite from the store: {"result":{"type":"string","value":"loaded,blocked,blocked,loaded"}}
+20:48:31 ok   load https://example.com/ 111ms
+20:48:32 content script "yes,hi 2594841"
+20:48:34 tabs api {"result":{"type":"string","value":"[[[2594843,\"chrome-extension://pdfpoghdeopnlogmhbfmkjbpolaelehp/p.html\",2594842]],[[2594823,true,\"https://example.com/?2\",2594822],[2594837,true,\"diglett://history/\",2594836],[2594839,true,\"https://chromewebstore.google.com/detail/dark-reader/eimadpbcbfnmbkopoojfekhnkhdbieeh\",2594838],[2594841,true,\"https://example.com/\",2594840],[2594843,true,\"chrome-extension://pdfpoghdeopnlogmhbfmkjbpolaelehp/p.html\",2594842]]]"}}
+20:48:36 tabs.create {"result":{"type":"undefined"}}
+20:48:38 tabs after create 7 to 7
+20:48:39 ok   load https://en.wikipedia.org/wiki/Zandvoort 542ms
+20:48:45 dark reader styles on page: 28
+20:48:52 popup uBlock Origin Lite 273x375 sees {"result":{"type":"string","value":"[\"https://en.wikipedia.org/wiki/Zandvoort\"]"}}
+20:48:56 popup Dark Reader 276x580 sees {"result":{"type":"string","value":"[\"https://en.wikipedia.org/wiki/Zandvoort\"]"}}
+20:49:03 ok   ctrl+t from a page, tabs 8 to 9
+20:49:03 focus after ctrl+t System.Windows.Controls.TextBox active=True
+20:49:04 text example.org
+20:49:08 typed address went to https://example.org/ focus= text=example.org
+20:49:09 ok   ctrl+w, tabs 8
+20:49:11 ok   ctrl+shift+t https://example.org/
+20:49:18 ok   ctrl+t, website, ctrl+w, ctrl+t
+20:49:19 ok   load https://example.com/ 225ms
+20:49:23 ok   new window opens as a tab: https://example.org/ Example Domain
+20:49:23 ok   load https://example.com/ 209ms
+20:49:26 ok   website can't open settings: https://example.com/ fetch: {"result":{"type":"string","value":"blocked TypeError: Failed to fetch"}}
+20:49:28 downloads done C:\Users\runneradmin\Downloads\wisp-test.txt
+20:49:29 tabs 10 memory MB 302
+20:49:35 asleep 9 memory MB 256
+20:49:42 unloaded 9 memory MB 188
+20:49:48 woke https://en.wikipedia.org/wiki/Zandvoort view=True title=Zandvoort - Wikipedia
+20:49:50 overhang 8,8,8,8 view 0,98 to 1024,720
+20:49:53 ok   maximized edges 0,98 to 1024,98
+20:49:55 ok   maximized edges 0,98 to 1024,98
+20:49:57 ok   maximized edges 0,98 to 1024,98
+20:50:00 ok   maximized edges 0,98 to 1024,98
+20:50:03 screen {X=0,Y=0,Width=1024,Height=768} without taskbar {X=0,Y=0,Width=1024,Height=720}
+20:50:06 ok   Maximized: F11 on in 12ms, places -8,-8,1032,728 > 0,0,1024,768, view 0,0 to 1024,768, page "1024x768 false"
+20:50:08 ok   Maximized: F11 off in 32ms, places 0,0,1024,768 > -8,-8,1032,728, view 0,98 to 1024,720, page "1024x622 false"
+20:50:10 ok   Maximized: video on in 15ms, places -8,-8,1032,728 > 0,0,1024,768, view 0,0 to 1024,768, page "1024x768 true"
+20:50:11 ok   Maximized: video off in 29ms, places 0,0,1024,768 > -8,-8,1032,728, view 0,98 to 1024,720, page "1024x622 false"
+20:50:12 ok   Maximized: F11, then video in 325ms, places -8,-8,1032,728 > 0,0,1024,768, view 0,0 to 1024,768, page "1024x768 true"
+20:50:14 ok   Maximized: video off, F11 stays in 1ms, places 0,0,1024,768, view 0,0 to 1024,768, page "1024x768 false"
+20:50:15 ok   Maximized: F11 off after that in 27ms, places 0,0,1024,768 > -8,-8,1032,728, view 0,98 to 1024,720, page "1024x622 false"
+20:50:16 ok   Maximized: video on again in 12ms, places -8,-8,1032,728 > 0,0,1024,768, view 0,0 to 1024,768, page "1024x768 true"
+20:50:17 ok   Maximized: F11 leaves both in 39ms, places 0,0,1024,768 > -8,-8,1032,728, view 0,98 to 1024,720, page "1024x622 false"
+20:50:17 ok   the page left full screen too: false
+20:50:19 ok   Maximized: F11 before minimizing in 20ms, places -8,-8,1032,728 > 0,0,1024,768, view 0,0 to 1024,768, page "1024x768 false"
+20:50:21 ok   still full after minimizing 0,0,1024,768 Maximized
+20:50:22 ok   and back -8,-8,1032,728 want -8,-8,1032,728 Maximized
+20:50:25 ok   Normal: F11 on in 11ms, places 0,0,1000,720 > 0,0,1024,768, view 0,0 to 1024,768, page "1024x768 false"
+20:50:26 ok   Normal: F11 off in 36ms, places 0,0,1024,768 > 0,0,1000,720, view 0,98 to 1000,720, page "1000x622 false"
+20:50:27 ok   Normal: video on in 11ms, places 0,0,1000,720 > 0,0,1024,768, view 0,0 to 1024,768, page "1024x768 true"
+20:50:28 ok   Normal: video off in 32ms, places 0,0,1024,768 > 0,0,1000,720, view 0,98 to 1000,720, page "1000x622 false"
+20:50:30 ok   Normal: F11, then video in 322ms, places 0,0,1000,720 > 0,0,1024,768, view 0,0 to 1024,768, page "1024x768 true"
+20:50:31 ok   Normal: video off, F11 stays in 1ms, places 0,0,1024,768, view 0,0 to 1024,768, page "1024x768 false"
+20:50:32 ok   Normal: F11 off after that in 33ms, places 0,0,1024,768 > 0,0,1000,720, view 0,98 to 1000,720, page "1000x622 false"
+20:50:34 ok   Normal: video on again in 11ms, places 0,0,1000,720 > 0,0,1024,768, view 0,0 to 1024,768, page "1024x768 true"
+20:50:35 ok   Normal: F11 leaves both in 34ms, places 0,0,1024,768 > 0,0,1000,720, view 0,98 to 1000,720, page "1000x622 false"
+20:50:35 ok   the page left full screen too: false
+20:50:36 ok   Normal: F11 before minimizing in 11ms, places 0,0,1000,720 > 0,0,1024,768, view 0,0 to 1024,768, page "1024x768 false"
+20:50:38 ok   still full after minimizing 0,0,1024,768 Normal
+20:50:39 ok   and back 0,0,1000,720 want 0,0,1000,720 Normal
+20:50:52 ok   tab pulled into its own window: windows 2, page kept "7 900 visible 800", at 638,267
+20:50:55 ok   the second window browses on its own https://example.com/
+20:51:00 ok   dropped back into the first window: windows 1, tabs 11
+20:51:03 ok   ctrl+n opens a window
+20:51:03 ok   closing it leaves the other alone
+20:51:19 private leftovers 0
+20:51:19 done
