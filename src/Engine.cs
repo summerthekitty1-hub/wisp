@@ -94,7 +94,7 @@ namespace Wisp
         }
 
         // The same while Diglett is in front, in the pauses when nobody touches the mouse or keyboard. A playing video and its sound are left alone.
-        static DateTime calmed; const long Goal = 85L << 20; public static int Calms;
+        static DateTime calmed; const long Goal = 85L << 20; public static int Calms; public static bool Own = true;
         public static async Task Calm()
         {
             try
@@ -108,7 +108,7 @@ namespace Wisp
                     if (playing && k == CoreWebView2ProcessKind.Renderer) { var tops = new HashSet<uint>(p.AssociatedFrameInfos.Select(f => { while (f.ParentFrameInfo != null) f = f.ParentFrameInfo; return f.FrameId; })); if (win.Tabs.Any(t => t.Core != null && (t == now || t.InUse) && tops.Contains(t.Core.FrameId))) continue; }
                     Native.Pack(p.ProcessInfo.ProcessId);
                 }
-                Native.Pack(Process.GetCurrentProcess().Id);
+                if (Own) Native.Pack(Process.GetCurrentProcess().Id);
             }
             catch (Exception e) { App.Log(e); }
         }
