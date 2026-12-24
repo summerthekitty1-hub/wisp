@@ -26,6 +26,7 @@ namespace Wisp
             if (Environment.GetEnvironmentVariable("WISP_MODE") == "game") { try { await Gaming(Say); } catch (Exception e) { Say("Z FAIL " + e); } Process.GetProcessesByName("fakegame").ToList().ForEach(p => p.Kill()); Close(); return; }
             if (Environment.GetEnvironmentVariable("WISP_MODE") == "cpu") { try { await Cpu(Say); } catch (Exception e) { Say("Z FAIL " + e); } Close(); return; }
             if (Environment.GetEnvironmentVariable("WISP_MODE") == "disk") { try { await Disk(Say); } catch (Exception e) { Say("Z FAIL " + e); } Close(); return; }
+            if (Environment.GetEnvironmentVariable("WISP_MODE") == "twitch") { try { await Twitch(Say); } catch (Exception e) { Say("Z FAIL " + e); } Close(); return; }
             if (Environment.GetEnvironmentVariable("WISP_MODE") == "video") { try { await Video(Say); } catch (Exception e) { Say("Z FAIL " + e); } Close(); return; }
             if (Environment.GetEnvironmentVariable("WISP_MODE") == "mem") { try { await Weigh(Say, to); } catch (Exception e) { Say("Z FAIL " + e); } Close(); return; }
             if (Environment.GetEnvironmentVariable("WISP_MODE") == "ext") { try { await Exts(Say, to); } catch (Exception e) { Say("Z FAIL " + e); } Close(); return; }
@@ -76,6 +77,20 @@ namespace Wisp
             say("Z ok   done");
         }
         // A video in front, alone and with other tabs: memory by part, and frames missed while cleaning up
+        async Task Twitch(Action<string> say)
+        {
+            Activate(); await Task.Delay(1500); async Task<string> Js(string c) => await Current.Core.ExecuteScriptAsync(c);
+            async Task Mem(string n)
+            {
+                var who = ""; try { foreach (var p in (await Engine.Env.GetProcessExtendedInfosAsync()).OrderBy(p => p.ProcessInfo.Kind)) who += " " + (Native.InRam(p.ProcessInfo.ProcessId) >> 20) + p.ProcessInfo.Kind.ToString().Substring(0, 1) + (p.AssociatedFrameInfos.Count > 0 ? "(" + string.Join(",", p.AssociatedFrameInfos.Select(f => Uri.TryCreate(f.Source, UriKind.Absolute, out var u) ? u.Host : "?").Distinct().Take(3)) + ")" : ""); } catch (Exception e) { who = e.Message; }
+                say("Z weigh " + n + ": " + (Engine.Memory() >> 20) + " MB = own " + (Native.InRam(Process.GetCurrentProcess().Id) >> 20) + who + " " + await Js("(()=>{const v=document.querySelector('video'),m=performance.memory,b=v&&v.buffered,p=v&&v.getVideoPlaybackQuality();return 'heap '+(m.usedJSHeapSize/1048576|0)+' of '+(m.totalJSHeapSize/1048576|0)+', nodes '+document.getElementsByTagName('*').length+', video '+(v?(v.paused?'paused ':'playing ')+v.videoHeight+'p at '+v.currentTime.toFixed(0)+' buffered '+(b.length?b.start(0).toFixed(0)+'-'+b.end(b.length-1).toFixed(0):'none')+' frames '+p.totalVideoFrames+' dropped '+p.droppedVideoFrames:'none')})()"));
+            }
+            Navigate("https://www.twitch.tv/directory/all"); await Task.Delay(15000); var link = await Js("[...document.querySelectorAll('a[data-a-target=\"preview-card-image-link\"],article a')].map(a=>a.href).find(h=>/twitch\\.tv\\/[a-z0-9_]+$/i.test(h))||''"); link = link.Trim('"'); say("Z load channel " + link);
+            Navigate(link == "" ? "https://www.twitch.tv/monstercat" : link); await Task.Delay(30000); await Mem("30s"); await Task.Delay(45000); await Mem("75s"); await Task.Delay(75000); await Mem("150s");
+            async Task Cdp(string m, string a) { await Task.WhenAny(Current.Core.CallDevToolsProtocolMethodAsync(m, a), Task.Delay(4000)); await Task.Delay(4000); }
+            await Cdp("HeapProfiler.collectGarbage", "{}"); await Mem("after cleaning"); await Cdp("Memory.simulatePressureNotification", "{\"level\":\"moderate\"}"); await Mem("after a mild purge"); await Cdp("Memory.simulatePressureNotification", "{\"level\":\"critical\"}"); await Mem("after a purge"); await Task.Delay(60000); await Mem("a minute later");
+            await Cdp("Runtime.evaluate", "{\"expression\":\"document.querySelector('.video-player__container,.video-player,video').requestFullscreen()\",\"userGesture\":true}"); await Task.Delay(8000); await Mem("full screen"); await Task.Delay(60000); await Cdp("HeapProfiler.collectGarbage", "{}"); await Mem("full screen, a minute later, cleaned"); say("Z ok   done");
+        }
         async Task Video(Action<string> say)
         {
             Activate(); await Task.Delay(1500); async Task<string> Js(string c) => await Current.Core.ExecuteScriptAsync(c);
