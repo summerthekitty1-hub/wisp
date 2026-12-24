@@ -15,6 +15,7 @@ namespace Wisp
     // Measures YouTube and presses real shortcuts
     partial class MainWindow
     {
+        [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Native.Box b);
         [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, int flags, IntPtr extra);
         static Task Hit(params byte[] keys) => Task.Run(async () => { foreach (var k in keys) { keybd_event(k, 0, 0, IntPtr.Zero); await Task.Delay(30); keybd_event(k, 0, 2, IntPtr.Zero); await Task.Delay(30); } });
         async Task Check(string to)
@@ -50,6 +51,23 @@ namespace Wisp
             // The page area counts as shown once it stops being one flat colour
             bool Seen() { try { var p = Views.PointToScreen(new Point(0, 0)); var q = Views.PointToScreen(new Point(Views.ActualWidth, Views.ActualHeight)); using (var b = new System.Drawing.Bitmap(300, 300)) { using (var g = System.Drawing.Graphics.FromImage(b)) g.CopyFromScreen((int)(p.X + q.X) / 2 - 150, (int)p.Y + 30, 0, 0, b.Size); var set = new System.Collections.Generic.HashSet<int>(); for (var x = 0; x < 300; x += 5) for (var y = 0; y < 300; y += 3) set.Add(b.GetPixel(x, y).ToArgb()); return set.Count > 12; } } catch { return false; } }
             async Task<long> Wait(Stopwatch w) { while (w.ElapsedMilliseconds < 20000) { if (Current.View != null && !Current.Fresh && Seen()) break; await Task.Delay(8); } return w.ElapsedMilliseconds; }
+            if (Environment.GetEnvironmentVariable("WISP_SHORT") != null)
+            {
+                Store.History.Insert(0, new Store.Visit { url = "https://www.wikipedia.org/", title = "Wikipedia", count = 5 }); Store.Set("theme", "Dark");
+                string Sizes() { GetWindowRect(Current.View.Handle, out var b); return "area " + Views.ActualWidth + "x" + Views.ActualHeight + " view " + Current.View.ActualWidth + "x" + Current.View.ActualHeight + " handle " + (b.R - b.L) + "x" + (b.B - b.T) + " at " + b.L + "," + b.T; }
+                foreach (var big in new[] { false, true, true })
+                {
+                    WindowState = big ? WindowState.Maximized : WindowState.Normal; await Task.Delay(1500); Open(Pages.Start, true, null); await Task.Delay(1500); await Hit(0x57, 0x49, 0x4B, 0x49, 0x50); await Task.Delay(2500);
+                    say("Z load big=" + big + " waiting: " + Sizes() + " page " + await Js("innerWidth+'x'+innerHeight+' '+document.visibilityState+' '+location.href")); Current.View.UpdateWindowPos(); await Task.Delay(200); say("Z load after update: " + await Js("innerWidth+'x'+innerHeight"));
+                    await Hit(Enter); for (var i = 0; i < 4; i++) { Snap("site" + big + i); say("Z load shown " + await Js("innerWidth+'x'+innerHeight")); await Task.Delay(20); } await Task.Delay(1500); say("Z load settled: " + Sizes() + " page " + await Js("innerWidth+'x'+innerHeight")); Close(Current);
+                }
+                foreach (var words in new[] { "WHAT IS UP", "WIKIP AND MORE" })
+                {
+                    Open(Pages.Start, true, null); await Task.Delay(1500); foreach (var ch in words) { await Hit((byte)ch); await Task.Delay(ch == ' ' ? 30 : 60); } if (words[0] == 'W' && words[1] == 'I') await Task.Delay(1500); var at = Current.Core.Source; await Hit(Enter); for (var i = 0; i < 14; i++) { Snap("search"); await Task.Delay(25); }
+                    await Task.Delay(1500); say((Current.Url.Contains("/search?") && !Current.Core.CanGoBack ? "Z ok   " : "Z FAIL ") + "search opened " + Current.Url + " waiting on " + at); Snap("results"); Close(Current); await Task.Delay(500);
+                }
+                say("Z ok   done"); return;
+            }
             var sites = new[] { new[] { "wikipe", "https://www.wikipedia.org/" }, new[] { "develo", "https://developer.mozilla.org/en-US/" }, new[] { "news.y", "https://news.ycombinator.com/" }, new[] { "github", "https://github.com/" }, new[] { "zandvoort", "https://example.com/" } };
             foreach (var s in sites) { Warm(); Navigate(s[1]); await Task.Delay(3000); for (var i = 0; i < 40 && (Current.Loading || Current.Title == "New tab" || Store.History.All(h => h.url != Current.Url)); i++) await Task.Delay(500); say("visited " + Current.Url + " " + Current.Title); }
             foreach (var s in sites) foreach (var h in Store.History.ToArray()) if (h.url.StartsWith("https://")) h.count = 5;

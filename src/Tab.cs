@@ -24,7 +24,7 @@ namespace Wisp
         Task making;
         bool ours, tryPlain;
         // A page Wisp thinks is next. It opens out of sight in an empty tab and is shown if it turns out to be right.
-        string guess, wanted; bool guessDone, guessOk, guessDrawn, stale; ulong nav;
+        string guess, wanted; bool guessDone, guessOk, guessDrawn, stale, unsaid; ulong nav;
         // A picture of the page from before it was let go of. It shows while the page loads again.
         byte[] shot; int scroll; bool again, leaving; Image still; DateTime shown;
 
@@ -86,7 +86,10 @@ namespace Wisp
             catch (Exception e) { guess = null; App.Log(e); }
         }
         // Opens a connection to the search engine while a search is being typed
-        public void Greet(string search) { if (guess == null && wanted == null) Guess(new Uri(search).GetLeftPart(UriPartial.Authority) + "/robots.txt"); }
+        // This address answers with nothing at all, so there is no page that could show up
+        public void Greet(string search) { if (guess == null && wanted == null && search.StartsWith("https://www.google.com/")) Guess("https://www.google.com/generate_204"); }
+        // After a wrong guess the old page stays out of sight until the new one is there
+        void Said() { if (!unsaid) return; unsaid = false; Place(); }
         // The guess was right: the page is already open or on its way
         void Adopt(string url)
         {
@@ -102,7 +105,7 @@ namespace Wisp
         void Place()
         {
             // A guessed page is drawn off to the side too, so it can appear at once
-            if (View == null) return; bool front = Active && !Fresh, aside = still != null || !front && (leaving || Fresh && guess != null && guessDrawn); var side = aside ? new Thickness(-20000, 0, 20000, 0) : new Thickness(); if (View.Margin != side) View.Margin = side;
+            if (View == null) return; bool front = Active && !Fresh, aside = still != null || unsaid || !front && (leaving || Fresh && guess != null && guessDrawn); var side = aside ? new Thickness(-20000, 0, 20000, 0) : new Thickness(); if (View.Margin != side) View.Margin = side;
             var v = front || aside ? Visibility.Visible : Visibility.Hidden; if (front && !wasFront) shown = DateTime.UtcNow; wasFront = front; if (View.Visibility != v) View.Visibility = v;
         }
         void Cover()
@@ -120,6 +123,7 @@ namespace Wisp
         async void Drawn(object o, CoreWebView2DOMContentLoadedEventArgs e)
         {
             if (guess != null) { if (e.NavigationId == nav) { guessDrawn = true; Place(); } return; }
+            if (unsaid && e.NavigationId == nav) { await Task.Delay(50); Said(); }
             if (!again || Core == null) return; var c = Core;
             try
             {
@@ -143,7 +147,7 @@ namespace Wisp
             {
                 wanted = null; var had = guess; guess = null; if (url != Url) Uncover();
                 if (had != null && had == url && Core != null && (!guessDone || guessOk)) { Adopt(url); return; }
-                if (had != null && Core != null) { stale = true; Core.IsMuted = Muted; }
+                if (had != null && Core != null) { stale = unsaid = true; Core.IsMuted = Muted; var v = View; _ = MainWindow.Me.Dispatcher.InvokeAsync(async () => { await Task.Delay(5000); if (View == v) Said(); }); }
                 ours = url.StartsWith("wisp:"); Url = url;
                 if (OnStart) { Title = "New tab"; Icon = null; Tell(); return; }
                 Fresh = false; began = true; Tell();
@@ -168,7 +172,7 @@ namespace Wisp
         {
             if (e.NavigationId != nav) return;
             if (guess != null) { guessDone = true; guessOk = e.IsSuccess; return; }
-            Loading = false; Opened = DateTime.UtcNow; if (!e.IsSuccess) Uncover();
+            Loading = false; Opened = DateTime.UtcNow; Said(); if (!e.IsSuccess) Uncover();
             if (!e.IsSuccess && tryPlain && Url.StartsWith("https://") && (e.WebErrorStatus == CoreWebView2WebErrorStatus.CannotConnect || e.WebErrorStatus == CoreWebView2WebErrorStatus.ConnectionReset || e.WebErrorStatus == CoreWebView2WebErrorStatus.Timeout || e.WebErrorStatus == CoreWebView2WebErrorStatus.ConnectionAborted))
             { tryPlain = false; Go("http://" + Url.Substring(8)); return; }
             tryPlain = false;
@@ -265,7 +269,7 @@ namespace Wisp
 
         public void Unload()
         {
-            var v = View; View = null; making = null; Fresh = false; guess = wanted = null; stale = false; if (still != null) { MainWindow.Me.Views.Children.Remove(still); still = null; } Loading = Playing = false;
+            var v = View; View = null; making = null; Fresh = false; guess = wanted = null; stale = unsaid = false; if (still != null) { MainWindow.Me.Views.Children.Remove(still); still = null; } Loading = Playing = false;
             if (v != null) { MainWindow.Me.Views.Children.Remove(v); v.Dispose(); }
         }
     }

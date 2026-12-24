@@ -13,6 +13,7 @@ jobs:
         run: |
           dotnet build Wisp.csproj -c Release -p:SelfTest=true -p:Bench=true -o bnew -v q; if ($LASTEXITCODE) { exit 1 }
           New-Item -ItemType Directory pics -Force | Out-Null
+          if ('${{ contains(github.event.head_commit.message, 'short') }}' -eq 'true') { $env:WISP_SHORT = '1' }
           $env:WISP_MODE = 'tabs'; $env:WISP_TEST = "$pwd\pics\log.txt"; $p = Start-Process bnew/Wisp.exe -PassThru; if (-not $p.WaitForExit(600000)) { 'TIMED OUT' | Add-Content pics/log.txt; Stop-Process -Name Wisp -Force }
           "=== tabs"; Get-Content pics/log.txt; Get-Content "$env:TEMP\wisp-selftest\errors.txt" -ErrorAction Ignore
       - if: always()
