@@ -71,9 +71,8 @@ jobs:
       matrix:
         include:
           - { n: plain, f: ' ' }
-          - { n: buffer60, f: '--mse-video-buffer-size-limit-mb=60' }
-          - { n: young, f: '--mse-video-buffer-size-limit-mb=60 --js-flags=--max-semi-space-size=2' }
-          - { n: gpu, f: '--mse-video-buffer-size-limit-mb=60 --force-gpu-mem-available-mb=128' }
+          - { n: nosize, f: '--mse-video-buffer-size-limit-mb=48' }
+          - { n: nospark, f: '--mse-video-buffer-size-limit-mb=48 "--js-flags=--optimize-for-size --no-sparkplug --max-semi-space-size=2"' }
     steps:
       - uses: actions/checkout@v4
       - shell: pwsh

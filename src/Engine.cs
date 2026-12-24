@@ -30,12 +30,12 @@ namespace Wisp
         {
             var flags = new List<string>();
             // Videos keep up to 150 MB of already loaded data by default. This is still plenty for the sharpest ones.
-            flags.Add("--mse-video-buffer-size-limit-mb=60");
+            flags.Add("--mse-video-buffer-size-limit-mb=48"); flags.Add("--js-flags=--optimize-for-size");
             if (!Store.On("gpu")) flags.Add("--disable-gpu");
             if (!Store.On("motion")) flags.Add("--force-prefers-reduced-motion");
             if (Store.On("lean")) flags.Add("--enable-low-end-device-mode");
 #if SELFTEST
-            if (Environment.GetEnvironmentVariable("WISP_FLAGS") is string more) { flags.Clear(); flags.Add(more); }
+            if (Environment.GetEnvironmentVariable("WISP_FLAGS") is string more && more.Trim() != "") { flags.Clear(); flags.Add(more); }
 #endif
             var scheme = new CoreWebView2CustomSchemeRegistration("diglett") { TreatAsSecure = true, HasAuthorityComponent = true };
             var opt = new CoreWebView2EnvironmentOptions(string.Join(" ", flags), null, null, false, new List<CoreWebView2CustomSchemeRegistration> { scheme }) { AreBrowserExtensionsEnabled = true };
@@ -51,18 +51,6 @@ namespace Wisp
             p.IsPasswordAutosaveEnabled = Store.On("passwords") && !Store.Private;
             p.IsGeneralAutofillEnabled = Store.On("autofill") && !Store.Private;
             var f = Store.Str("folder"); if (f != "" && Directory.Exists(f)) p.DefaultDownloadFolderPath = f;
-        }
-
-        // Has the page in view throw away what it no longer needs, once after it has settled and now and then after that, while nobody is
-        // touching anything. This really frees memory; nothing is pushed out to the disk. Videos play on without a missed frame.
-        public static async Task Clean()
-        {
-            try
-            {
-                var t = MainWindow.Me.Current; if (t?.Core == null || t.Loading || t.Fresh || t.Opened == DateTime.MaxValue || (DateTime.UtcNow - t.Opened).TotalSeconds < 6 || Native.IdleSeconds() < 3 || t.Cleaned > t.Opened && (DateTime.UtcNow - t.Cleaned).TotalMinutes < 4) return;
-                t.Cleaned = DateTime.UtcNow; await Task.WhenAny(t.Core.CallDevToolsProtocolMethodAsync("HeapProfiler.collectGarbage", "{}"), Task.Delay(1500));
-            }
-            catch (Exception e) { App.Log(e); }
         }
 
         // Memory used by Diglett and all of its web processes, counted the way Task Manager does

@@ -37,7 +37,7 @@ namespace Wisp
         void Tell() => Changed?.Invoke(this);
 
         // Sound that stopped a moment ago may only be a quiet part of a call or a stream, and a page that uses the microphone is in one
-        public DateTime Heard, Cleaned; bool talking, watching;
+        public DateTime Heard; bool talking, watching;
         public bool InUse => Playing || talking || (DateTime.UtcNow - Heard).TotalMinutes < 10;
         public bool Lively => Playing || talking || Active && watching;
         // Videos without sound count too
@@ -248,7 +248,7 @@ namespace Wisp
                 }
                 Cover(); Place();
                 await Ready();
-                if (Core != null) { if (Core.IsSuspended) Core.Resume(); }
+                if (Core != null) { Thaw(); }
                 Asleep = false; Tell();
             }
             catch (Exception e) { App.Log(e); }
@@ -257,7 +257,10 @@ namespace Wisp
         public DateTime Opened = DateTime.MaxValue;
 
         // Pointing at a tab that was let go of starts loading it, so it is nearly ready by the click
-        public void Peek() { try { if (Core?.IsSuspended == true) { Core.Resume(); Asleep = false; Left = DateTime.UtcNow; Tell(); return; } } catch { } if (View == null && Asleep && !OnStart) { Asleep = false; Left = DateTime.UtcNow; again = shot != null; Go(Url); } }
+        public void Peek() { try { if (Core != null && frozen) { Thaw(); Asleep = false; Left = DateTime.UtcNow; Tell(); return; } } catch { } if (View == null && Asleep && !OnStart) { Asleep = false; Left = DateTime.UtcNow; again = shot != null; Go(Url); } }
+
+        bool frozen;
+        void Thaw() { if (!frozen || Core == null) return; frozen = false; _ = Core.CallDevToolsProtocolMethodAsync("Page.setWebLifecycleState", "{\"state\":\"active\"}"); }
 
         // Pauses the page. "unload" lets go of it completely; it loads again when the tab is opened.
         public async Task Sleep(bool unload)
@@ -265,21 +268,24 @@ namespace Wisp
             if (Core == null || Active || Downloading || InUse && Store.On("sound")) return;
             try
             {
-                // Ask before pausing: a paused page can't answer. A page somebody typed into is never let go of.
-                if (!Core.IsSuspended)
+                // A page somebody typed into is never let go of
+                if (!frozen)
                 {
                     var y = await Core.ExecuteScriptAsync("[...document.querySelectorAll('input,textarea')].some(e=>!/^(hidden|submit|button|checkbox|radio)$/.test(e.type)&&e.value!==e.defaultValue)||[...document.querySelectorAll('[contenteditable]')].some(e=>e.isContentEditable&&e.textContent.trim())?-1:Math.round(scrollY)"); typedIn = !int.TryParse(y, out var at) || at < 0; if (!typedIn) scroll = at;
                 }
                 if (Active) return;
                 if (unload && !Loading) { if (typedIn) return; Unload(); Asleep = true; Tell(); return; }
-                if (!Asleep && await Core.TrySuspendAsync()) { if (Active) { Core.Resume(); return; } Asleep = true; Tell(); }
+                if (unload || Asleep) return; var c = Core;
+                // Throw away what isn't needed, then stop the page where it is. The engine's own way of pausing pushes the page out to the disk, which this doesn't.
+                await Task.WhenAny(c.CallDevToolsProtocolMethodAsync("HeapProfiler.collectGarbage", "{}"), Task.Delay(1500)); if (Active || Core != c || Playing) return;
+                frozen = Asleep = true; await c.CallDevToolsProtocolMethodAsync("Page.setWebLifecycleState", "{\"state\":\"frozen\"}"); if (Active && Core == c) { frozen = true; Thaw(); Asleep = false; } Tell();
             }
             catch { }
         }
 
         public void Unload()
         {
-            var v = View; View = null; making = null; Fresh = false; guess = wanted = null; stale = unsaid = false; if (still != null) { MainWindow.Me.Views.Children.Remove(still); still = null; } Loading = Playing = false;
+            var v = View; View = null; making = null; Fresh = frozen = false; guess = wanted = null; stale = unsaid = false; if (still != null) { MainWindow.Me.Views.Children.Remove(still); still = null; } Loading = Playing = false;
             if (v != null) { MainWindow.Me.Views.Children.Remove(v); v.Dispose(); }
         }
     }

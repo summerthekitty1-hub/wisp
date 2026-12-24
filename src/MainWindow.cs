@@ -217,7 +217,7 @@ namespace Wisp
         {
             if (Current?.Fresh == true && Current.Core != null && address.Text == "" && startPage.Typed == "" && ((DateTime.UtcNow - warmed).TotalSeconds > 60 || Current.Unwanted)) Current.Unload();
             var others = Tabs.Where(x => x != Current && x.View != null).OrderBy(x => x.Left).ToList();
-            if (!IsActive) Play.Balance(); if (Current != null) await Current.Watch(); await Engine.Clean();
+            if (!IsActive) Play.Balance(); if (Current != null) await Current.Watch();
             // During a game, tabs nobody sees or hears are paused, and the page in view is left completely alone
             if (!IsActive && Store.On("game") && Play.Game()) { foreach (var t in others) if (!t.Asleep && !t.Loading && (DateTime.UtcNow - t.Left).TotalSeconds > 30) await t.Sleep(false); return; }
             if (Store.On("sleep"))
@@ -229,7 +229,7 @@ namespace Wisp
             if (!int.TryParse(Store.Str("limit").Split(' ')[0], out var limit)) { Heavy = false; return; }
             var memory = Engine.Memory() >> 20; if (memory > limit) foreach (var t in others) if (!t.Asleep && !t.Loading && (DateTime.UtcNow - t.Left).TotalSeconds > 15) await t.Sleep(false);
             // Still a lot, with a video on or a PC that is nearly full: let go of tabs that haven't been used for a while, longest first. They keep their picture and place, and load again when pointed at.
-            var tight = Native.RamUsed() > 88; var wait = tight ? 30 : Tabs.Any(t => t.Lively) ? 60 : 600; var most = Math.Max(300, limit); Heavy = memory > most * 2 / 3;
+            var tight = Native.RamUsed() > 88; var wait = tight ? 30 : Tabs.Any(t => t.Lively) ? 60 : 300; var most = Math.Max(300, limit); Heavy = memory > most * 2 / 3;
             foreach (var t in others) { if (Engine.Memory() >> 20 <= most && !tight) break; if (t.Loading || (DateTime.UtcNow - t.Left).TotalSeconds < wait) continue; await t.Sleep(true); if (t.View == null) await Task.Delay(400); }
         }
         // Tabs may have to be let go of, so they get a picture to show when they come back
