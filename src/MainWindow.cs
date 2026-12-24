@@ -252,7 +252,9 @@ namespace Wisp
             }
             if (plus == null) { plus = Look.Button(Side ? SideNew() : (object)Look.Icon(I.Plus), "New tab (Ctrl+T)", () => Open(Pages.Start, true, null), Side ? double.NaN : 36, Side ? 40 : 36); if (Side) { plus.HorizontalContentAlignment = HorizontalAlignment.Left; plus.Padding = new Thickness(10, 0, 0, 0); } }
             list.Add(plus); var row = Side ? (Panel)sideTabs : strip;
-            if (!row.Children.Cast<UIElement>().SequenceEqual(list)) { row.Children.Clear(); foreach (var e in list) row.Children.Add(e); }
+            for (var i = row.Children.Count - 1; i >= 0; i--) if (!list.Contains(row.Children[i])) row.Children.RemoveAt(i);
+            for (var i = 0; i < list.Count; i++)
+                if (i >= row.Children.Count || row.Children[i] != list[i]) { if (row.Children.Contains(list[i])) row.Children.Remove(list[i]); row.Children.Insert(i, list[i]); }
             strip.Wide = Bar; strip.InvalidateMeasure();
             Title = Current == null ? "Wisp" : Current.Title + " - Wisp";
         }
