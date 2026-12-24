@@ -151,7 +151,7 @@ namespace Wisp
         {
             var v = View; var c = Core; leaving = true; Place();
             try { using (var m = new MemoryStream()) { var done = c.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Jpeg, m); if (await Task.WhenAny(done, Task.Delay(1500)) == done) { await done; if (View == v) shot = m.ToArray(); } } } catch { }
-            leaving = false; if (View == v) { Place(); if (!Active && Core != null) Core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low; }
+            leaving = false; if (View == v) { Place(); if (!Active && Core != null) Core.MemoryUsageTargetLevel = Native.Lowering ? CoreWebView2MemoryUsageTargetLevel.Low : CoreWebView2MemoryUsageTargetLevel.Normal; }
         }
 
         public async void Go(string url)
@@ -227,9 +227,9 @@ namespace Wisp
 
         public void Hide()
         {
-            var worth = Host != null && !Loading && !Asleep && still == null && Core != null && View.IsVisible && Store.Str("limit") != "No limit" && (DateTime.UtcNow - shown).TotalSeconds > 2 && MainWindow.Me.WindowState != WindowState.Minimized;
+            var worth = Host != null && !Loading && !Asleep && still == null && Core != null && View.IsVisible && Store.Str("limit") != "No limit" && (MainWindow.Me.Tabs.Count(t => t.View != null) > 6 || Native.RamUsed() > 85) && (DateTime.UtcNow - shown).TotalSeconds > 2 && MainWindow.Me.WindowState != WindowState.Minimized;
             Settled = false; Left = DateTime.UtcNow; if (still != null) { MainWindow.Me.Views.Children.Remove(still); still = null; Place(); }
-            if (Fresh) Unload(); else if (worth) Picture(); else if (View != null) { Place(); View.Visibility = Visibility.Hidden; if (Core != null) Core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low; }
+            if (Fresh) Unload(); else if (worth) Picture(); else if (View != null) { Place(); View.Visibility = Visibility.Hidden; if (Core != null) Core.MemoryUsageTargetLevel = Native.Lowering ? CoreWebView2MemoryUsageTargetLevel.Low : CoreWebView2MemoryUsageTargetLevel.Normal; }
         }
 
         // Had a page once, but nothing is left of it or on its way
@@ -258,7 +258,7 @@ namespace Wisp
         public async Task Trim()
         {
             if (Core == null || Trimming || Loading) return; Trimming = true; Trimmed = DateTime.UtcNow;
-            try { Core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low; await Task.Delay(1500); if (Active && Core != null && MainWindow.Me.WindowState != WindowState.Minimized) Core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Normal; }
+            try { Core.MemoryUsageTargetLevel = Native.Lowering ? CoreWebView2MemoryUsageTargetLevel.Low : CoreWebView2MemoryUsageTargetLevel.Normal; await Task.Delay(1500); if (Active && Core != null && MainWindow.Me.WindowState != WindowState.Minimized) Core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Normal; }
             catch { }
             finally { Trimming = false; }
         }
@@ -321,7 +321,7 @@ namespace Wisp
         [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern IntPtr OpenProcess(int access, bool inherit, int id);
         [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
         [System.Runtime.InteropServices.DllImport("psapi.dll")] static extern bool EmptyWorkingSet(IntPtr h);
-        public static void Pack(int id) { var h = OpenProcess(0x1100, false, id); if (h == IntPtr.Zero) return; EmptyWorkingSet(h); CloseHandle(h); }
+        public static bool Packing, Lowering = true; public static void Pack(int id) { if (!Packing) return; var h = OpenProcess(0x1100, false, id); if (h == IntPtr.Zero) return; EmptyWorkingSet(h); CloseHandle(h); }
         [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] struct Ram { public int Size, Load; public ulong A, B, C, D, E, F, G; }
         [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx(ref Ram r);
         public static int RamUsed() { var r = new Ram { Size = 64 }; return GlobalMemoryStatusEx(ref r) ? r.Load : 0; }

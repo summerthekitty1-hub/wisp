@@ -23,6 +23,7 @@ namespace Wisp
             void Say(string s) => File.AppendAllText(to, s + "\r\n");
             Store.Set("warn", false);
             if (Environment.GetEnvironmentVariable("WISP_MODE") == "game") { try { await Gaming(Say); } catch (Exception e) { Say("Z FAIL " + e); } Process.GetProcessesByName("fakegame").ToList().ForEach(p => p.Kill()); Close(); return; }
+            if (Environment.GetEnvironmentVariable("WISP_MODE") == "disk") { try { await Disk(Say); } catch (Exception e) { Say("Z FAIL " + e); } Close(); return; }
             if (Environment.GetEnvironmentVariable("WISP_MODE") == "calm") { try { await Pauses(Say); } catch (Exception e) { Say("Z FAIL " + e); } Close(); return; }
             if (Environment.GetEnvironmentVariable("WISP_MODE") == "mem") { try { await Weigh(Say, to); } catch (Exception e) { Say("Z FAIL " + e); } Close(); return; }
             if (Environment.GetEnvironmentVariable("WISP_MODE") == "ext") { try { await Exts(Say, to); } catch (Exception e) { Say("Z FAIL " + e); } Close(); return; }
@@ -48,6 +49,26 @@ namespace Wisp
             Close();
         }
 
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool GetProcessIoCounters(IntPtr h, ulong[] c);
+        // What each way of saving memory costs: disk work, and how long pages take with few and many tabs open
+        async Task Disk(Action<string> say)
+        {
+            Activate(); await Task.Delay(1500); var pin = new PerformanceCounter("Memory", "Pages Input/sec"); var pout = new PerformanceCounter("Memory", "Pages Output/sec");
+            long[] Now() { long r = 0, w = 0; foreach (var id in Engine.Env.GetProcessInfos().Select(p => p.ProcessId).Concat(new[] { Process.GetCurrentProcess().Id })) try { var c = new ulong[6]; using (var p = Process.GetProcessById(id)) GetProcessIoCounters(p.Handle, c); r += (long)c[3]; w += (long)c[4]; } catch { } return new[] { pin.RawValue * 4 >> 10, pout.RawValue * 4 >> 10, r >> 20, w >> 20 }; }
+            string Since(long[] a) { var b = Now(); return "paged in " + (b[0] - a[0]) + " MB, out " + (b[1] - a[1]) + " MB, files read " + (b[2] - a[2]) + ", written " + (b[3] - a[3]); }
+            async Task<long> Load(string u) { var w = Stopwatch.StartNew(); Open(u, true, null); var t = Current; while (t.Opened == DateTime.MaxValue && w.ElapsedMilliseconds < 20000) await Task.Delay(5); return w.ElapsedMilliseconds; }
+            var probes = new[] { "https://en.wikipedia.org/wiki/Zandvoort", "https://github.com/dotnet/runtime", "https://news.ycombinator.com/", "https://www.reddit.com/" }; var many = new[] { "https://www.youtube.com/", "https://www.bbc.com/", "https://github.com/dotnet/wpf", "https://en.wikipedia.org/wiki/New_York_City", "https://www.cnn.com/", "https://www.theverge.com/" };
+            async Task<string> Probe() { var l = ""; foreach (var p in probes) { l += " " + await Load(p); await Task.Delay(700); Close(Current); await Task.Delay(500); } return l; }
+            foreach (var way in new[] { "warm up", "packing", "low only", "nothing", "packing", "low only", "nothing" })
+            {
+                Native.Packing = way == "packing"; Native.Lowering = way != "nothing"; while (Tabs.Count > 1) Close(Current); await Task.Delay(3000);
+                var a = Now(); var few = await Probe(); foreach (var u in many) { await Load(u); await Task.Delay(1500); } var opened = Since(a); var mb1 = Engine.Memory() >> 20;
+                a = Now(); await Task.Delay(45000); var sat = Since(a); var mb2 = Engine.Memory() >> 20; a = Now(); var lot = await Probe(); var probed = Since(a);
+                a = Now(); var sw = ""; foreach (var t in Tabs.Skip(1).ToList()) { var w = Stopwatch.StartNew(); Show(t); await Task.WhenAny(t.Core == null ? Task.Delay(1) : t.Core.CallDevToolsProtocolMethodAsync("Runtime.evaluate", "{\"expression\":\"new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(1))))\",\"awaitPromise\":true}"), Task.Delay(5000)); sw += " " + w.ElapsedMilliseconds; await Task.Delay(1500); }
+                say("Z speed " + way + ": 1 tab" + few + " | 7 tabs" + lot + " | switching" + sw); say("Z weigh " + way + ": after opening " + mb1 + " MB, 45s later " + mb2 + " MB, sleeping " + Tabs.Count(t => t.Asleep)); say("Z load " + way + " opening: " + opened + " | sitting: " + sat + " | loading more: " + probed + " | switching: " + Since(a));
+            }
+            say("Z ok   done");
+        }
         // What it feels like right after memory was handed back
         async Task Pauses(Action<string> say)
         {
