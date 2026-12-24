@@ -21,6 +21,7 @@ namespace Wisp
         {
             void Say(string s) => File.AppendAllText(to, s + "\r\n");
             Store.Set("warn", false);
+            if (Environment.GetEnvironmentVariable("WISP_MODE") == "tabs") { try { await Speed(Say, to); } catch (Exception e) { Say("Z FAIL " + e); } Close(); return; }
             if (Environment.GetEnvironmentVariable("WISP_MODE") == "keys") { try { await PressKeys(Say); } catch (Exception e) { Say("FAIL " + e); } Close(); return; }
             async Task Web(string url) { Warm(); await Current.Ready(); var done = new TaskCompletionSource<bool>(); Current.Core.NavigationCompleted += (s, e) => done.TrySetResult(true); var w = Stopwatch.StartNew(); Navigate(url); await Task.WhenAny(done.Task, Task.Delay(25000)); Say("load " + w.ElapsedMilliseconds + " " + url); }
             void Mem(string n) => Say("MEM " + n + " " + (Engine.Memory() >> 20) + " =" + string.Concat(Engine.Env.GetProcessInfos().Select(p => " " + (Native.InRam(p.ProcessId) >> 20) + p.Kind.ToString().Substring(0, 1))));
@@ -38,6 +39,58 @@ namespace Wisp
             async Task Frames(string n) { var q = "(()=>{const v=document.querySelector('video');if(!v)return'no video';const p=v.getVideoPlaybackQuality();return [v.currentTime.toFixed(1),p.totalVideoFrames,p.droppedVideoFrames].join(' ')})()"; Say("video " + n + " " + await Js(q)); }
             await Frames("start"); await Task.Delay(10000); await Frames("10s normal"); await Trim(); await Task.Delay(500); await Frames("just after trim"); await Task.Delay(7000); await Frames("10s with trim"); Mem("video");
             Close();
+        }
+
+        // How long things feel: from pressing Enter or clicking to a page on the screen
+        async Task Speed(Action<string> say, string to)
+        {
+            const byte Enter = 0x0D; var shot = 0; Activate(); Store.Set("limit", "No limit"); await Task.Delay(1500);
+            void Snap(string n) { var s = System.Windows.Forms.Screen.PrimaryScreen.Bounds; using (var b = new System.Drawing.Bitmap(s.Width, s.Height)) { using (var g = System.Drawing.Graphics.FromImage(b)) g.CopyFromScreen(s.Location, System.Drawing.Point.Empty, s.Size); b.Save(Path.Combine(Path.GetDirectoryName(to), $"pic-{++shot:00}-{n}.png")); } }
+            async Task<string> Js(string c) => await Current.Core.ExecuteScriptAsync(c);
+            // The page area counts as shown once it stops being one flat colour
+            bool Seen() { try { var p = Views.PointToScreen(new Point(0, 0)); var q = Views.PointToScreen(new Point(Views.ActualWidth, Views.ActualHeight)); using (var b = new System.Drawing.Bitmap(300, 300)) { using (var g = System.Drawing.Graphics.FromImage(b)) g.CopyFromScreen((int)(p.X + q.X) / 2 - 150, (int)p.Y + 30, 0, 0, b.Size); var set = new System.Collections.Generic.HashSet<int>(); for (var x = 0; x < 300; x += 5) for (var y = 0; y < 300; y += 3) set.Add(b.GetPixel(x, y).ToArgb()); return set.Count > 12; } } catch { return false; } }
+            async Task<long> Wait(Stopwatch w) { while (w.ElapsedMilliseconds < 20000) { if (Current.View != null && !Current.Fresh && Seen()) break; await Task.Delay(8); } return w.ElapsedMilliseconds; }
+            var sites = new[] { new[] { "wikipe", "https://www.wikipedia.org/" }, new[] { "develo", "https://developer.mozilla.org/en-US/" }, new[] { "news.y", "https://news.ycombinator.com/" }, new[] { "github", "https://github.com/" } };
+            foreach (var s in sites) { Warm(); Navigate(s[1]); await Task.Delay(6000); say("visited " + Current.Url + " " + Current.Title); }
+            foreach (var s in sites) foreach (var h in Store.History.ToArray()) if (h.url.StartsWith("https://")) h.count = 5;
+            say("history " + string.Join(" ", Store.History.Select(h => h.url))); var keep = Current;
+            foreach (var early in new[] { false, true, false, true })
+            {
+                Store.Set("early", early); foreach (var t in Tabs.ToList()) if (t != keep) Close(t);
+                foreach (var s in sites)
+                {
+                    if (!early && !Store.History.Any()) continue; Open(Pages.Start, true, null); await Task.Delay(1800);
+                    await Hit(System.Text.Encoding.ASCII.GetBytes(s[0].ToUpper().Replace(".", ((char)0xBE).ToString()).Select(c => c).ToArray()).Select((x, i) => s[0][i] == '.' ? (byte)0xBE : x).ToArray()); await Task.Delay(500); if (shot < 1) Snap("typing"); var said = address.Text;
+                    var w = Stopwatch.StartNew(); await Hit(Enter); var ms = await Wait(w); if (early && shot < 3) Snap("opened"); await Task.Delay(1500); say("Z speed enter early=" + early + " " + said + " " + ms + "ms at " + Current.Url + " back=" + Current.Core.CanGoBack + " title=" + Current.Title + " loading=" + Current.Loading + " muted=" + Current.Core.IsMuted); Close(Current); await Task.Delay(400);
+                }
+            }
+            // no engine at all, like right after starting Wisp
+            foreach (var early in new[] { false, true }) { Store.Set("early", early); Open(Pages.Start, true, null); foreach (var t in Tabs.ToList()) if (t != Current) Close(t); await Task.Delay(3000); var w = Stopwatch.StartNew(); Navigate("https://www.wikipedia.org/"); say("Z speed only tab early=" + early + " " + await Wait(w) + "ms"); await Task.Delay(2000); }
+            // a guess that turns out wrong
+            Store.Set("early", true); Open(Pages.Start, true, null); await Task.Delay(1500); await Hit(0x57, 0x49, 0x4B, 0x49, 0x50); await Task.Delay(1500); Navigate("https://example.com/"); await Task.Delay(4000);
+            say((!Current.Core.CanGoBack && Current.Url == "https://example.com/" ? "Z ok   " : "Z FAIL ") + "wrong guess: " + Current.Url + " back=" + Current.Core.CanGoBack + " " + Current.Title); Navigate("https://example.org/"); await Task.Delay(3000); say((Current.Core.CanGoBack ? "Z ok   " : "Z FAIL ") + "back works after that");
+            Open(Pages.Start, true, null); await Task.Delay(100); await Hit(0x57, 0x49, 0x4B, 0x49, 0x50); await Task.Delay(300); await Hit(0x08); await Task.Delay(1200); say((address.Text == "wikip" ? "Z ok   " : "Z FAIL ") + "typing right after ctrl+t, then backspace: [" + address.Text + "]"); var u = Current.Url; say((u == Pages.Start && startPage.IsVisible ? "Z ok   " : "Z FAIL ") + "start page still there"); Snap("backspace"); Close(Current);
+            // links under the mouse
+            foreach (var early in new[] { false, true })
+            {
+                Store.Set("early", early); Open("https://en.wikipedia.org/wiki/Circuit_Zandvoort", true, null); await Task.Delay(5000);
+                foreach (var n in new[] { 3, 9, 15, 21 })
+                {
+                    var spot = Store.Json.Deserialize<string>(await Js("(()=>{const a=[...document.querySelectorAll('#mw-content-text p a[href^=\"/wiki/\"]')]["+n+"];if(!a)return'';a.scrollIntoView({block:'center',behavior:'instant'});const r=a.getClientRects()[0];return Math.round(r.x+r.width/2)+','+Math.round(r.y+r.height/2)})()")); if (spot == "") { say("no link"); continue; } var xy = spot.Split(',');
+                    async Task Mouse(string type, string more) => await Current.Core.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", "{\"type\":\"" + type + "\",\"x\":" + xy[0] + ",\"y\":" + xy[1] + more + "}");
+                    await Mouse("mouseMoved", ""); await Task.Delay(400); var done = new TaskCompletionSource<bool>(); EventHandler<CoreWebView2DOMContentLoadedEventArgs> f = (s, e) => done.TrySetResult(true); Current.Core.DOMContentLoaded += f; var w = Stopwatch.StartNew();
+                    await Mouse("mousePressed", ",\"button\":\"left\",\"clickCount\":1"); await Mouse("mouseReleased", ",\"button\":\"left\",\"clickCount\":1"); await Task.WhenAny(done.Task, Task.Delay(9000)); Current.Core.DOMContentLoaded -= f; var ms = w.ElapsedMilliseconds; await Task.Delay(800);
+                    say("Z speed link early=" + early + " " + ms + "ms " + Current.Url + " " + await Js("(e=>Math.round(e.responseStart-e.startTime)+' first byte, '+e.transferSize+' sent, fcp '+Math.round((performance.getEntriesByName('first-contentful-paint')[0]||{}).startTime))(performance.getEntriesByType('navigation')[0])")); Current.Core.GoBack(); await Task.Delay(2500); if (n == 3) say("Z load back/forward cache " + await Js("performance.getEntriesByType('navigation')[0].type+' '+performance.getEntriesByType('navigation')[0].notRestoredReasons"));
+                }
+                Close(Current);
+            }
+            // a tab that was let go of
+            Store.Set("limit", "200 MB"); foreach (var site in new[] { "https://en.wikipedia.org/wiki/Max_Verstappen", "https://github.com/dotnet/wpf" })
+            {
+                Open(site, true, null); await Task.Delay(6000); await Js("scrollTo(0,1500)"); await Task.Delay(1500); var z = Current; var cost = Stopwatch.StartNew(); Show(Tabs[0]); var hid = cost.ElapsedMilliseconds; await Task.Delay(1500); await z.Sleep(true); say((z.View == null ? "Z ok   " : "Z FAIL ") + "let go; switching away took " + hid + "ms"); await Task.Delay(1000);
+                var w = Stopwatch.StartNew(); Show(z); while (!Seen() && w.ElapsedMilliseconds < 9000) await Task.Delay(5); var first = w.ElapsedMilliseconds; Snap("cover"); while ((z.View == null || z.View.Margin.Left != 0 || !z.View.IsVisible) && w.ElapsedMilliseconds < 9000) await Task.Delay(5); var real = w.ElapsedMilliseconds; var flat = 0; for (var i = 0; i < 20; i++) { if (!Seen()) flat++; await Task.Delay(8); } Snap("real"); await Task.Delay(1500); say("Z speed woke: picture " + first + "ms, page " + real + "ms, blank frames " + flat + ", scroll " + await Js("Math.round(scrollY)")); Snap("after");
+            }
+            say("Z load memory " + (Engine.Memory() >> 20)); say("Z ok   done");
         }
 
         async Task PressKeys(Action<string> say)

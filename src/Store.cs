@@ -26,7 +26,7 @@ namespace Wisp
             ["sleep"] = true, ["sleepAfter"] = "15 minutes", ["sound"] = true, ["nextTo"] = false, ["switchTo"] = false, ["warn"] = true,
             ["popups"] = true,
             ["tracking"] = "Balanced", ["clear"] = false, ["clearCookies"] = false, ["passwords"] = false, ["autofill"] = false, ["camera"] = "Ask", ["location"] = "Block", ["notify"] = "Block",
-            ["limit"] = "200 MB", ["lean"] = false, ["gpu"] = true, ["showMemory"] = false,
+            ["early"] = true, ["limit"] = "200 MB", ["lean"] = false, ["gpu"] = true, ["showMemory"] = false,
             ["folder"] = "", ["askSave"] = false, ["showDone"] = true,
         };
         static Dictionary<string, object> values = new Dictionary<string, object>();
@@ -124,6 +124,19 @@ namespace Wisp
             History.Insert(0, new Visit { title = string.IsNullOrWhiteSpace(title) ? url : title, url = url, time = DateTimeOffset.Now.ToUnixTimeMilliseconds(), count = count });
             if (History.Count > 5000) History.RemoveRange(5000, History.Count - 5000);
             Later("history");
+        }
+        public class Site { public string name, url; public int count; }
+        // The front page of a site you've been to before, found by the start of its name
+        public static Site Known(string start, bool whole = false)
+        {
+            Site best = null; if (start.Length == 0 || start.IndexOf(' ') >= 0) return null;
+            foreach (var v in History)
+            {
+                if (!v.url.StartsWith("https://", StringComparison.Ordinal) || v.url.Length < 12 || v.url.IndexOf('/', 8) != v.url.Length - 1) continue;
+                var name = v.url.Substring(8, v.url.Length - 9); if (name.StartsWith("www.")) name = name.Substring(4);
+                if ((whole ? name == start : name.StartsWith(start, StringComparison.Ordinal)) && (best == null || v.count > best.count)) best = new Site { name = name, url = v.url, count = v.count };
+            }
+            return best;
         }
         public static void Retitle(string title, string url) { var v = History.FirstOrDefault(h => h.url == url); if (v != null && !string.IsNullOrWhiteSpace(title)) v.title = title; }
         public static void Forget(string url) { if (url == null) History.Clear(); else History.RemoveAll(v => v.url == url); Later("history"); }

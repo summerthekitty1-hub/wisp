@@ -15,7 +15,7 @@ namespace Wisp
         readonly TextBlock hint = Look.Text(Store.Private ? "Search privately" : "Search the web", 17, "Muted"), clock = Look.Text("", 72, "Ink", FontWeights.Light);
         readonly WrapPanel pins = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, MaxWidth = 630 };
         readonly DispatcherTimer tick = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
-        public event Action<string> Go; public event Action Typing;
+        public event Action<string> Go, Near; public event Action Typing;
         public string Typed => box.Text;
 
         public StartPage()
@@ -50,7 +50,7 @@ namespace Wisp
                 if (pic != null) { face.SetResourceReference(Border.BackgroundProperty, "Soft"); face.Child = new Image { Source = pic, Width = 24, Height = 24 }; }
                 else { face.Background = new SolidColorBrush(Look.Hex(new[] { "#A3385F", "#B24A2C", "#2F6BB0", "#6A4FB3", "#1F7A5A" }[name.Sum(c => c) % 5])); var l = Look.Text(name.Substring(0, 1).ToUpperInvariant(), 17, "Ink", FontWeights.SemiBold); l.Foreground = Brushes.White; l.HorizontalAlignment = HorizontalAlignment.Center; face.Child = l; }
                 var t = Look.Text(m.title, 13); t.MaxWidth = 88; t.Margin = new Thickness(0, 10, 0, 0); t.HorizontalAlignment = HorizontalAlignment.Center;
-                var s = new StackPanel(); s.Children.Add(face); s.Children.Add(t); var b = Look.Button(s, m.url, () => Go?.Invoke(m.url), 96, 96); System.Windows.Automation.AutomationProperties.SetName(b, m.title); b.Margin = new Thickness(4); pins.Children.Add(b);
+                var s = new StackPanel(); s.Children.Add(face); s.Children.Add(t); var b = Look.Button(s, m.url, () => Go?.Invoke(m.url), 96, 96); System.Windows.Automation.AutomationProperties.SetName(b, m.title); b.Margin = new Thickness(4); b.MouseEnter += async (x, e) => { await System.Threading.Tasks.Task.Delay(80); if (b.IsMouseOver) Near?.Invoke(m.url); }; pins.Children.Add(b);
             }
         }
     }

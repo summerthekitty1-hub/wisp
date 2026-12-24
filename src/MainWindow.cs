@@ -81,9 +81,9 @@ namespace Wisp
 
             address.SetResourceReference(StyleProperty, "Plain"); AutomationProperties.SetName(address, "Search or type an address");
             hint.IsHitTestVisible = false; hint.Margin = new Thickness(3, 0, 0, 0);
-            address.TextChanged += (s, e) => { hint.Visibility = address.Text == "" ? Visibility.Visible : Visibility.Collapsed; if (typing) { Suggest(); if (address.Text != "") Warm(); } };
+            address.TextChanged += (s, e) => { hint.Visibility = address.Text == "" ? Visibility.Visible : Visibility.Collapsed; if (typing) { var k = Match(); Suggest(k); if (address.Text != "") Warm(); if (k != null) Finish(k); } };
             address.PreviewMouseLeftButtonDown += (s, e) => { if (!address.IsKeyboardFocusWithin) { address.Focus(); e.Handled = true; } };
-            address.GotKeyboardFocus += (s, e) => { CloseCards(); if (Current != null) address.Text = Shown(Current.Url, true); address.SelectAll(); typing = true; };
+            address.GotKeyboardFocus += (s, e) => { CloseCards(); if (Current != null) address.Text = Shown(Current.Url, true); address.SelectAll(); typing = true; was = ""; };
             address.LostKeyboardFocus += (s, e) => { typing = false; HideTips(); ShowAddress(); };
             address.PreviewKeyDown += AddressKey;
 
@@ -91,7 +91,7 @@ namespace Wisp
             Grid.SetRow(toolRow, 1); Grid.SetRow(markRow, 2); Grid.SetRow(content, 3);
             foreach (var e in new UIElement[] { topRow, toolRow, markRow, content }) root.Children.Add(e);
             content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); content.ColumnDefinitions.Add(new ColumnDefinition());
-            Grid.SetColumn(Views, 1); Views.Res(Panel.BackgroundProperty, "Page"); content.Children.Add(sideCol); content.Children.Add(Views); Grid.SetColumn(startPage, 1); content.Children.Add(startPage); startPage.Go += q => Navigate(q); startPage.Typing += Warm;
+            Grid.SetColumn(Views, 1); Views.Res(Panel.BackgroundProperty, "Page"); content.Children.Add(sideCol); content.Children.Add(Views); Grid.SetColumn(startPage, 1); content.Children.Add(startPage); startPage.Go += q => Navigate(q); startPage.Typing += Warm; startPage.Near += u => { Warm(); Current?.Guess(u); };
             toolRow.Res(Border.BackgroundProperty, "Page"); markRow.Res(Border.BackgroundProperty, "Page"); topRow.Background = Brushes.Transparent;
             Content = root;
 
@@ -100,7 +100,7 @@ namespace Wisp
             SystemEvents.UserPreferenceChanged += Theme;
             sleeper.Tick += async (s, e) => await SleepOld(); sleeper.Start();
             StateChanged += (s, e) => Maximized(); SizeChanged += (s, e) => Edges(); PreviewKeyDown += Keys; ComponentDispatcher.ThreadPreprocessMessage += RawKeys; Loaded += async (s, e) => await Begin(); Closing += Leaving;
-            Deactivated += (s, e) => CloseCards();
+            Deactivated += (s, e) => CloseCards(); Activated += (s, e) => WarmSoon();
         }
 
         void Theme(object s, UserPreferenceChangedEventArgs e) { if (e.Category == UserPreferenceCategory.General) Dispatcher.BeginInvoke(new Action(() => { if (Store.Str("theme") == "Match Windows") SettingChanged("theme"); })); }
@@ -199,7 +199,7 @@ namespace Wisp
             var old = Current; Current = t; if (old != null && old != t) old.Hide();
             CloseCards(); if (t.View != null || t.Asleep) t.Wake();
             typing = false; Draw(); Update();
-            if (t.OnStart) FocusAddress(); else if (t.View != null || t.Asleep) FocusPage(t);
+            if (t.OnStart) { FocusAddress(); WarmSoon(); } else if (t.View != null || t.Asleep) FocusPage(t);
         }
 
         public void Close(Tab t)
@@ -238,6 +238,9 @@ namespace Wisp
         // Typing is a sign that a website is next, so the web engine gets a head start
         DateTime warmed;
         void Warm() { if (Current != null && Current.OnStart && Current.View == null) { warmed = DateTime.UtcNow; _ = Current.Ready(); } }
+
+        // An empty tab gets its engine right away, so the first website opens without waiting for it. It is let go of again if nothing happens.
+        async void WarmSoon() { var t = Current; if (!Store.On("early")) return; await Task.Delay(120); if (t == Current && IsActive) Warm(); }
 
         void TabChanged(Tab t) { Draw(); if (t == Current) Update(); }
 
@@ -465,6 +468,7 @@ namespace Wisp
         {
             var url = Address(text, out var guessed); HideTips(); typing = false;
             if (newTab || Current == null) { Open(url, true, Current); return; }
+            if (guessed && Store.Known(Regex.Replace(text.Trim().ToLowerInvariant(), "^www\\.|/$", ""), true) is Store.Site known) { url = known.url; guessed = false; }
             Current.GoTyped(url, guessed); address.Text = Shown(url, false); Current.View?.Focus();
         }
         void Reload() { if (Current?.Core == null) return; if (Current.Loading) Current.Core.Stop(); else Current.Core.Reload(); }
@@ -472,7 +476,19 @@ namespace Wisp
 
         Popup tips; readonly StackPanel tipList = new StackPanel(); List<string> tipUrls = new List<string>(); int tipAt = -1, asked; string typed;
         static readonly HttpClient web = new HttpClient { Timeout = TimeSpan.FromSeconds(4) };
-        async void Suggest()
+        // Finishes the address of a site you've been to, and starts opening it if you go there often
+        string was = "";
+        Store.Site Match()
+        {
+            var t = address.Text; var grew = t.Length > was.Length; was = t;
+            return grew && Store.On("fromHistory") && address.CaretIndex == t.Length ? Store.Known(t.ToLowerInvariant()) : null;
+        }
+        void Finish(Store.Site k)
+        {
+            var n = address.Text.Length; if (k.name.Length > n) { typing = false; address.Text += k.name.Substring(n); typing = true; address.Select(n, k.name.Length - n); }
+            if (n > 1 && k.count > 1) Current?.Guess(k.url);
+        }
+        async void Suggest(Store.Site site = null)
         {
             var q = typed = address.Text.Trim(); var me = ++asked; tipAt = -1;
             if (q == "" || q.StartsWith("http") && q == Current?.Url) { HideTips(); return; }
@@ -480,12 +496,12 @@ namespace Wisp
             if (Store.On("fromHistory"))
             {
                 var low = q.ToLowerInvariant(); bool Hit(string t, string u) => t.ToLowerInvariant().Contains(low) || Regex.Replace(u, "^https?://(www\\.)?", "").ToLowerInvariant().Contains(low);
-                var seen = new HashSet<string>();
+                var seen = new HashSet<string>(); if (site != null) { seen.Add(site.url); typed = site.name; rows[0][1] = "Search " + Store.Str("engine"); if (site.name == q.ToLowerInvariant()) rows.Clear(); rows.Insert(0, new[] { site.name, "Open site", site.url }); }
                 foreach (var m in Store.Marks.Where(m => Hit(m.title, m.url)).Take(3)) if (seen.Add(m.url)) rows.Add(new[] { m.title, Shown(m.url, false), m.url });
                 foreach (var h in Store.History.Where(h => Hit(h.title, h.url)).OrderByDescending(h => h.count).Take(8)) if (seen.Add(h.url) && rows.Count < 7) rows.Add(new[] { h.title, Shown(h.url, false), h.url });
             }
             Tips(rows);
-            if (!Store.On("suggest") || Store.Private || Finder[1] == null || q.Contains("://") || rows[0][1] == "Open site") return;
+            if (!Store.On("suggest") || Store.Private || Finder[1] == null || q.Contains("://") || !Address(q, out _).StartsWith(Finder[0])) return;
             await Task.Delay(160); if (me != asked) return;
             try
             {

@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -22,6 +23,10 @@ namespace Wisp
         public event Action<Tab> Changed;
         Task making;
         bool ours, tryPlain;
+        // A page Wisp thinks is next. It opens out of sight in an empty tab and is shown if it turns out to be right.
+        string guess, wanted; bool guessDone, guessOk, stale; ulong nav;
+        // A picture of the page from before it was let go of. It shows while the page loads again.
+        byte[] shot; int scroll; bool again; Image still; DateTime shown;
 
         public CoreWebView2 Core => View?.CoreWebView2;
         public bool Internal => Url.StartsWith("wisp:");
@@ -36,8 +41,8 @@ namespace Wisp
         async Task Make()
         {
             Fresh = Url.StartsWith(Pages.Start); await MainWindow.Me.Engined;
-            var v = new WebView2 { DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, Look.PageColor.R, Look.PageColor.G, Look.PageColor.B), Visibility = Active && !Fresh ? Visibility.Visible : Visibility.Hidden };
-            View = v; MainWindow.Me.Views.Children.Add(v);
+            var v = new WebView2 { DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, Look.PageColor.R, Look.PageColor.G, Look.PageColor.B), Visibility = Visibility.Hidden };
+            View = v; Place(); MainWindow.Me.Views.Children.Add(v);
             await v.EnsureCoreWebView2Async(Engine.Env);
             if (View != v) return;
             var c = v.CoreWebView2; var s = c.Settings;
@@ -48,33 +53,101 @@ namespace Wisp
             c.AddWebResourceRequestedFilter("wisp://*", CoreWebView2WebResourceContext.All);
             c.WebResourceRequested += Pages.Serve;
             c.WebMessageReceived += (o, e) => { if (e.Source.StartsWith("wisp://")) Pages.Message(this, e.WebMessageAsJson); };
+            if (Store.On("early")) _ = c.AddScriptToExecuteOnDocumentCreatedAsync(Early);
+            c.BasicAuthenticationRequested += (o, e) => { if (guess != null) e.Cancel = true; };
+            c.LaunchingExternalUriScheme += (o, e) => { if (guess != null) e.Cancel = true; };
+            c.DOMContentLoaded += Drawn;
             c.NavigationStarting += Starting;
-            c.SourceChanged += (o, e) => { Url = c.Source; if (Internal) Icon = null; Tell(); };
-            c.DocumentTitleChanged += (o, e) => { Title = string.IsNullOrWhiteSpace(c.DocumentTitle) ? Url : c.DocumentTitle; if (!Internal) Store.Retitle(Title, Url); Tell(); };
-            c.HistoryChanged += (o, e) => Tell();
+            c.SourceChanged += (o, e) => { if (guess != null) return; Url = c.Source; if (Internal) Icon = null; Tell(); };
+            c.DocumentTitleChanged += (o, e) => { if (guess != null) return; Title = string.IsNullOrWhiteSpace(c.DocumentTitle) ? Url : c.DocumentTitle; if (!Internal) Store.Retitle(Title, Url); Tell(); };
+            c.HistoryChanged += (o, e) => { if (guess != null) return; if (stale) { stale = false; _ = c.CallDevToolsProtocolMethodAsync("Page.resetNavigationHistory", "{}"); } Tell(); };
             c.NavigationCompleted += Completed;
-            c.FaviconChanged += async (o, e) => { try { using (var png = await c.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png)) Icon = Pages.KeepIcon(Host, png); } catch { Icon = null; } Tell(); };
-            c.IsDocumentPlayingAudioChanged += (o, e) => { Playing = c.IsDocumentPlayingAudio; Tell(); };
+            c.FaviconChanged += (o, e) => { if (guess == null) ReadIcon(); };
+            c.IsDocumentPlayingAudioChanged += (o, e) => { if (guess != null) return; Playing = c.IsDocumentPlayingAudio; Tell(); };
             c.ContainsFullScreenElementChanged += (o, e) => { if (Active) MainWindow.Me.FullScreen(c.ContainsFullScreenElement); };
-            c.WindowCloseRequested += (o, e) => MainWindow.Me.Close(this);
+            c.WindowCloseRequested += (o, e) => { if (guess == null) MainWindow.Me.Close(this); };
             c.NewWindowRequested += NewWindow;
             c.PermissionRequested += Permission;
-            c.DownloadStarting += (o, e) => Downloads.Begin(this, e);
+            c.DownloadStarting += (o, e) => { if (guess != null) e.Cancel = true; else Downloads.Begin(this, e); };
             c.ProcessFailed += Failed;
             v.GotFocus += (o, e) => MainWindow.Me.CloseCards();
         }
 
         static async void LoadExtensions() { try { await Extensions.Start(); } catch (Exception e) { App.Log(e); } }
 
+        async void ReadIcon() { var c = Core; try { using (var png = await c.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png)) Icon = Pages.KeepIcon(Host, png); } catch { Icon = null; } Tell(); }
+
+        // Gets a likely page ready while its address is still being typed
+        public async void Guess(string url)
+        {
+            if (!OnStart || Store.Private || !Store.On("early") || !url.StartsWith("https://") || guess == url) return;
+            wanted = url;
+            try { await Ready(); if (wanted != url || !Fresh || !OnStart || Core == null || guess == url) return; guess = url; guessDone = guessOk = false; Core.IsMuted = true; Core.Navigate(url); }
+            catch (Exception e) { guess = null; App.Log(e); }
+        }
+        // The guess was right: the page is already open or on its way
+        void Adopt(string url)
+        {
+            Fresh = false; Url = Core.Source.StartsWith("http") ? Core.Source : url; Title = string.IsNullOrWhiteSpace(Core.DocumentTitle) ? Url : Core.DocumentTitle; Icon = Pages.SavedIcon(Url); Loading = !guessDone; Core.IsMuted = Muted;
+            if (guessDone) { Opened = DateTime.UtcNow; Store.Visited(Title, Url); ReadIcon(); }
+            Place(); Tell(); if (Active) MainWindow.Me.FocusPage(this);
+        }
+        // Loads the page behind a link the mouse rests on, so a click opens it from the cache. Only plain links within the same site.
+        const string Early = @"if(top===self&&location.protocol==='https:'){let t;const seen=new Set;addEventListener('pointerover',e=>{clearTimeout(t);const a=e.pointerType==='mouse'&&e.target.closest&&e.target.closest('a[href]');if(!a)return;t=setTimeout(()=>{try{const u=new URL(a.href),p=u.pathname;if(!a.matches(':hover')||u.origin!==location.origin||u.search||p===location.pathname||seen.has(p)||seen.size>39||a.hasAttribute('download')||/log-?_?(out|off)|sign-?_?(out|off)|delete|remove|unsub|cart|basket|checkout|confirm|vote|\/api\/|\.(?!html?$)[a-z0-9]{2,5}$/i.test(p))return;seen.add(p);const l=document.createElement('link');l.rel='prefetch';l.as='document';l.href=u.href;document.head.append(l)}catch{}},70)},{passive:true,capture:true})}";
+
+        // A page that is loading again keeps out of sight behind its picture until it has something to show
+        void Place()
+        {
+            if (View == null) return; var side = still != null ? new Thickness(-20000, 0, 20000, 0) : new Thickness(); if (View.Margin != side) View.Margin = side;
+            var v = Active && !Fresh ? Visibility.Visible : Visibility.Hidden; if (v == Visibility.Visible && View.Visibility != v) shown = DateTime.UtcNow; View.Visibility = v;
+        }
+        void Cover()
+        {
+            if (!again || shot == null || still != null) return;
+            try
+            {
+                var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.StreamSource = new MemoryStream(shot); b.EndInit(); b.Freeze();
+                still = new Image { Source = b, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top }; MainWindow.Me.Views.Children.Add(still); Place(); var mine = still;
+                MainWindow.Me.Dispatcher.InvokeAsync(async () => { await Task.Delay(4000); if (still == mine) Uncover(); });
+            }
+            catch (Exception e) { App.Log(e); }
+        }
+        void Uncover() { again = false; if (still == null) return; MainWindow.Me.Views.Children.Remove(still); still = null; Place(); }
+        async void Drawn(object o, CoreWebView2DOMContentLoadedEventArgs e)
+        {
+            if (!again || Core == null) return; var c = Core;
+            try
+            {
+                if (scroll > 0) _ = c.ExecuteScriptAsync("(y=>{let go=1;for(const n of['wheel','keydown','pointerdown'])addEventListener(n,()=>go=0,{once:true,passive:true,capture:true});const t=Date.now();(function f(){if(!go)return;scrollTo({top:y,behavior:'instant'});if(Math.abs(scrollY-y)>4&&Date.now()-t<3000)setTimeout(f,60)})()})(" + scroll + ")");
+                if (still != null) await Task.WhenAny(c.ExecuteScriptAsync("1"), Task.Delay(400)); await Task.Delay(still != null ? 180 : 0);
+            }
+            catch { }
+            if (Core == c) Uncover();
+        }
+        void Picture()
+        {
+            if (Host == null || Loading || still != null || View?.IsVisible != true || Store.Str("limit") == "No limit" || (DateTime.UtcNow - shown).TotalSeconds < 2 || !MainWindow.Me.IsActive || MainWindow.Me.WindowState == WindowState.Minimized) return;
+            try
+            {
+                Point a = View.PointToScreen(new Point()), z = View.PointToScreen(new Point(View.ActualWidth, View.ActualHeight)); int w = (int)(z.X - a.X), h = (int)(z.Y - a.Y); if (w < 50 || h < 50) return;
+                var b = new System.Drawing.Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format24bppRgb); using (var g = System.Drawing.Graphics.FromImage(b)) g.CopyFromScreen((int)a.X, (int)a.Y, 0, 0, b.Size);
+                Task.Run(() => { try { using (b) using (var m = new MemoryStream()) { var q = new System.Drawing.Imaging.EncoderParameters(1); q.Param[0] = new System.Drawing.Imaging.EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 78L); b.Save(m, System.Drawing.Imaging.ImageCodecInfo.GetImageEncoders().First(i => i.MimeType == "image/jpeg"), q); shot = m.ToArray(); } } catch { } });
+            }
+            catch { }
+        }
+
         public async void Go(string url)
         {
             try
             {
+                wanted = null; var had = guess; guess = null; if (url != Url) Uncover();
+                if (had != null && had == url && Core != null && (!guessDone || guessOk)) { Adopt(url); return; }
+                if (had != null && Core != null) { stale = true; Core.IsMuted = Muted; }
                 ours = url.StartsWith("wisp:"); Url = url;
                 if (OnStart) { Title = "New tab"; Icon = null; Tell(); return; }
                 Fresh = false; Tell();
                 await Ready(); if (Core == null) return;
-                ours = url.StartsWith("wisp:"); Fresh = false; Core.Navigate(url); if (Active) View.Visibility = Visibility.Visible; Tell();
+                ours = url.StartsWith("wisp:"); Fresh = false; Core.Navigate(url); Place(); Tell();
                 if (Active && !url.StartsWith(Pages.Start)) MainWindow.Me.FocusPage(this);
             }
             catch (Exception e) { App.Log(e); }
@@ -84,6 +157,7 @@ namespace Wisp
 
         void Starting(object o, CoreWebView2NavigationStartingEventArgs e)
         {
+            nav = e.NavigationId; if (guess != null) { if (!e.Uri.StartsWith("http")) e.Cancel = true; return; }
             // Websites can't open Wisp's own pages
             if (e.Uri.StartsWith("wisp:") && !ours && !Internal && e.NavigationKind != CoreWebView2NavigationKind.BackOrForward) { e.Cancel = true; return; }
             ours = false; Loading = true; Tell();
@@ -91,7 +165,9 @@ namespace Wisp
 
         void Completed(object o, CoreWebView2NavigationCompletedEventArgs e)
         {
-            Loading = false; Opened = DateTime.UtcNow;
+            if (e.NavigationId != nav) return;
+            if (guess != null) { guessDone = true; guessOk = e.IsSuccess; return; }
+            Loading = false; Opened = DateTime.UtcNow; if (!e.IsSuccess) Uncover();
             if (!e.IsSuccess && tryPlain && Url.StartsWith("https://") && (e.WebErrorStatus == CoreWebView2WebErrorStatus.CannotConnect || e.WebErrorStatus == CoreWebView2WebErrorStatus.ConnectionReset || e.WebErrorStatus == CoreWebView2WebErrorStatus.Timeout || e.WebErrorStatus == CoreWebView2WebErrorStatus.ConnectionAborted))
             { tryPlain = false; Go("http://" + Url.Substring(8)); return; }
             tryPlain = false;
@@ -101,7 +177,7 @@ namespace Wisp
 
         async void NewWindow(object o, CoreWebView2NewWindowRequestedEventArgs e)
         {
-            e.Handled = true;
+            e.Handled = true; if (guess != null) return;
             if (!e.IsUserInitiated && Store.On("popups")) return;
             var wait = e.GetDeferral();
             try
@@ -116,6 +192,7 @@ namespace Wisp
 
         void Permission(object o, CoreWebView2PermissionRequestedEventArgs e)
         {
+            if (guess != null) { e.State = CoreWebView2PermissionState.Deny; e.SavesInProfile = false; return; }
             var k = e.PermissionKind;
             var rule = k == CoreWebView2PermissionKind.Camera || k == CoreWebView2PermissionKind.Microphone ? "camera" : k == CoreWebView2PermissionKind.Geolocation ? "location" : k == CoreWebView2PermissionKind.Notifications ? "notify" : null;
             if (rule != null && Store.Str(rule) == "Block") { e.State = CoreWebView2PermissionState.Deny; e.SavesInProfile = false; }
@@ -129,7 +206,7 @@ namespace Wisp
 
         public void Hide()
         {
-            Left = DateTime.UtcNow;
+            Left = DateTime.UtcNow; Picture(); if (still != null) { MainWindow.Me.Views.Children.Remove(still); still = null; Place(); }
             if (Fresh) Unload(); else if (View != null) { View.Visibility = Visibility.Hidden; if (Core != null) Core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low; }
         }
 
@@ -137,8 +214,8 @@ namespace Wisp
         {
             try
             {
-                if (View == null) { making = null; var url = Url; Asleep = false; Go(url); if (View != null) View.Visibility = Visibility.Visible; return; }
-                if (!Fresh) View.Visibility = Visibility.Visible;
+                if (View == null) { making = null; var url = Url; Asleep = false; again = shot != null; Cover(); Go(url); Place(); return; }
+                Cover(); Place();
                 await Ready();
                 if (Core != null) { if (Core.IsSuspended) Core.Resume(); Core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Normal; }
                 Asleep = false; Tell();
@@ -157,7 +234,7 @@ namespace Wisp
         }
 
         // Pointing at a tab that was let go of starts loading it, so it is nearly ready by the click
-        public void Peek() { if (View == null && Asleep && !OnStart) { Asleep = false; Left = DateTime.UtcNow; Go(Url); } }
+        public void Peek() { if (View == null && Asleep && !OnStart) { Asleep = false; Left = DateTime.UtcNow; again = shot != null; Go(Url); } }
 
         // Pauses the page. "unload" lets go of it completely; it loads again when the tab is opened.
         public async Task Sleep(bool unload)
@@ -167,7 +244,7 @@ namespace Wisp
             {
                 if (unload && !Loading)
                 {
-                    if (!Core.IsSuspended && await Core.ExecuteScriptAsync("[...document.querySelectorAll('input,textarea')].some(e=>!/^(hidden|submit|button|checkbox|radio)$/.test(e.type)&&e.value!==e.defaultValue)") == "true") return;
+                    if (!Core.IsSuspended) { var y = await Core.ExecuteScriptAsync("[...document.querySelectorAll('input,textarea')].some(e=>!/^(hidden|submit|button|checkbox|radio)$/.test(e.type)&&e.value!==e.defaultValue)?-1:Math.round(scrollY)"); if (y == "-1") return; int.TryParse(y, out scroll); }
                     if (Active) return;
                     Unload(); Asleep = true; Tell(); return;
                 }
@@ -178,7 +255,7 @@ namespace Wisp
 
         public void Unload()
         {
-            var v = View; View = null; making = null; Fresh = false; Loading = Playing = false;
+            var v = View; View = null; making = null; Fresh = false; guess = wanted = null; stale = false; if (still != null) { MainWindow.Me.Views.Children.Remove(still); still = null; } Loading = Playing = false;
             if (v != null) { MainWindow.Me.Views.Children.Remove(v); v.Dispose(); }
         }
     }
