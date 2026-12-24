@@ -35,7 +35,7 @@ namespace Wisp
 #if SELFTEST
             if (Environment.GetEnvironmentVariable("WISP_FLAGS") is string more) { flags.Clear(); flags.Add(more); }
 #endif
-            var scheme = new CoreWebView2CustomSchemeRegistration("wisp") { TreatAsSecure = true, HasAuthorityComponent = true };
+            var scheme = new CoreWebView2CustomSchemeRegistration("diglett") { TreatAsSecure = true, HasAuthorityComponent = true };
             var opt = new CoreWebView2EnvironmentOptions(string.Join(" ", flags), null, null, false, new List<CoreWebView2CustomSchemeRegistration> { scheme }) { AreBrowserExtensionsEnabled = true };
             Extensions.SwapUpdates();
             Env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Store.Data, "Profile"), opt);
@@ -71,7 +71,7 @@ namespace Wisp
             catch (Exception e) { App.Log(e); }
         }
 
-        // Memory used by Wisp and all of its web processes, counted the way Task Manager does
+        // Memory used by Diglett and all of its web processes, counted the way Task Manager does
         public static long Memory()
         {
             long sum = 0;
@@ -87,7 +87,8 @@ namespace Wisp
 
     class Ext
     {
-                public string Id, Name, About = "", Version = "", Folder, Popup, Options, Icon;
+        public bool Click;
+        public string Id, Name, About = "", Version = "", Folder, Popup, Options, Icon;
         public bool Enabled, Pinned;
     }
 
@@ -110,7 +111,7 @@ namespace Wisp
 
         public static async Task Start()
         {
-            // Early versions of Wisp came with uBlock built in. Take that copy out.
+            // Early versions of Diglett came with uBlock built in. Take that copy out.
             foreach (var old in saved.Where(s => s.Value.folder.EndsWith("\\ublock")).Select(s => s.Key).ToList()) { try { await (await Real(old)).RemoveAsync(); } catch { } saved.Remove(old); Save(); }
             await Refresh();
         }
@@ -133,6 +134,7 @@ namespace Wisp
             var x = new Ext { Enabled = on, Id = id, Folder = s.folder, Pinned = s.pinned, Name = Words(s.folder, m, Str(m, "name")) ?? name, About = Words(s.folder, m, Str(m, "description")) ?? "", Version = Str(m, "version") };
             var act = Map(m, "action") ?? Map(m, "browser_action") ?? Map(m, "page_action");
             x.Popup = act == null ? null : Str(act, "default_popup");
+            x.Click = act != null && x.Popup == null && File.Exists(Path.Combine(s.folder, "wisp-click.html"));
             x.Options = Str(m, "options_page") ?? (Map(m, "options_ui") is Dictionary<string, object> o ? Str(o, "page") : null);
             var icons = Map(m, "icons"); string icon = null;
             if (icons != null) icon = icons.OrderBy(k => Math.Abs((int.TryParse(k.Key, out var n) ? n : 999) - 48)).Select(k => k.Value as string).FirstOrDefault();
@@ -194,7 +196,7 @@ namespace Wisp
                         if (name.ToString() == id) key = Convert.ToBase64String(pub);
                     }
                 }
-            if (key == null) throw new Exception("The extension file doesn't match the one you picked, so Wisp didn't add it.");
+            if (key == null) throw new Exception("The extension file doesn't match the one you picked, so Diglett didn't add it.");
             if (Directory.Exists(to)) Directory.Delete(to, true);
             Directory.CreateDirectory(to); var root = Path.GetFullPath(to) + "\\"; long size = 0;
             using (var zip = new ZipArchive(new MemoryStream(crx, 12 + head, crx.Length - 12 - head)))
@@ -216,6 +218,7 @@ namespace Wisp
         public const string Helper = @"(()=>{const T=self.chrome&&chrome.tabs;if(!T||T.wisp)return;const q=T.query.bind(T),me=location.origin+'/';T.wisp=1;
 const asked=o=>o&&o.active&&(o.currentWindow||o.lastFocusedWindow||Object.keys(o).length===1);
 const find=async o=>{if(!asked(o))return q(o||{});const all=(await q({})).filter(t=>!(t.url||'').startsWith(me)&&!(t.url||'').startsWith('chrome-extension://'));const hit=all.sort((a,b)=>(b.lastAccessed||0)-(a.lastAccessed||0))[0];return hit?[Object.assign({},hit,{active:true})]:[]};
+if(!self.document&&chrome.action&&chrome.action.onClicked){const E=chrome.action.onClicked,add=E.addListener.bind(E),all=[];E.addListener=f=>{all.push(f);add(f)};chrome.runtime.onMessage.addListener((m,s)=>{if(m&&m.__click&&s.id===chrome.runtime.id)find({active:true,currentWindow:true}).then(t=>all.forEach(f=>f(t[0]||{id:-1})))})}
 T.query=(o,cb)=>{const p=find(o);if(typeof cb!=='function')return p;p.then(cb)};
 if(self.document){T.create=(o,cb)=>{open(new URL((o&&o.url)||'about:blank',location.href).href);const p=Promise.resolve({id:-1,url:o&&o.url});if(typeof cb!=='function')return p;p.then(cb)}}})();";
         static void Adapt(string dir, Dictionary<string, object> m)
@@ -229,6 +232,7 @@ if(self.document){T.create=(o,cb)=>{open(new URL((o&&o.url)||'about:blank',locat
 #endif
                 );
             var load = Str(back, "type") == "module" ? "import './wisp-helper.js';\nimport " + Store.Json.Serialize("./" + own) + ";\n" : "importScripts('/" + folder + "wisp-helper.js', " + Store.Json.Serialize("/" + name) + ");\n";
+            if (Map(m, "action") != null) { File.WriteAllText(Path.Combine(dir, "wisp-click.html"), "<!doctype html><script src=\"wisp-click.js\"></script>"); File.WriteAllText(Path.Combine(dir, "wisp-click.js"), "chrome.runtime.sendMessage({__click:1}).catch(()=>{});"); }
             File.WriteAllText(Path.Combine(at, "wisp-worker.js"), load); back["service_worker"] = folder + "wisp-worker.js";
         }
 
@@ -295,7 +299,7 @@ if(self.document){T.create=(o,cb)=>{open(new URL((o&&o.url)||'about:blank',locat
         public static void Pin(Ext e, bool on) { e.Pinned = saved[e.Id].pinned = on; Save(); Changed?.Invoke(); }
         public static void Drop(string folder) { try { if (folder.StartsWith(Dir)) Directory.Delete(folder, true); } catch { } }
 
-        // New versions are downloaded while Wisp runs and swapped in at the next start
+        // New versions are downloaded while Diglett runs and swapped in at the next start
         public static void SwapUpdates()
         {
             if (Store.Private || !Directory.Exists(Dir)) return;

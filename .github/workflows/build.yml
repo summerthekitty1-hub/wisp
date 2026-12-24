@@ -1,4 +1,4 @@
-name: Build Wisp
+name: Build Diglett
 on:
   push: { branches: [main] }
   workflow_dispatch:
@@ -7,22 +7,22 @@ jobs:
   build:
     runs-on: windows-latest
     timeout-minutes: 30
-    env: { WISP_VERSION: 0.6.1 }
+    env: { WISP_VERSION: 0.7.0 }
     steps:
       - uses: actions/checkout@v4
       - name: Build
         shell: pwsh
         run: |
-          dotnet build Wisp.csproj -c Release -p:Version=$env:WISP_VERSION -o app; if ($LASTEXITCODE) { exit 1 }
+          dotnet build Diglett.csproj -c Release -p:Version=$env:WISP_VERSION -o app; if ($LASTEXITCODE) { exit 1 }
           Remove-Item -Recurse -Force obj
-          dotnet build Wisp.csproj -c Release -p:Version=$env:WISP_VERSION -p:SelfTest=true -o test; if ($LASTEXITCODE) { exit 1 }
+          dotnet build Diglett.csproj -c Release -p:Version=$env:WISP_VERSION -p:SelfTest=true -o test; if ($LASTEXITCODE) { exit 1 }
           Get-ChildItem app | Format-Table Name,Length
       - name: Try it out
         shell: pwsh
         run: |
           $env:WISP_TEST = "$pwd\shots"; New-Item -ItemType Directory shots -Force | Out-Null
-          $p = Start-Process test/Wisp.exe -PassThru
-          if (-not $p.WaitForExit(360000)) { 'TIMED OUT' | Add-Content shots/log.txt; Stop-Process -Name Wisp -Force }
+          $p = Start-Process test/Diglett.exe -PassThru
+          if (-not $p.WaitForExit(360000)) { 'TIMED OUT' | Add-Content shots/log.txt; Stop-Process -Name Diglett -Force }
           Copy-Item "$env:TEMP\wisp-selftest\errors.txt" shots/errors.txt -ErrorAction Ignore
           Get-WinEvent -FilterHashtable @{LogName='Application';ProviderName='.NET Runtime'} -MaxEvents 3 -ErrorAction Ignore | ForEach-Object Message | Set-Content shots/crash.txt
           Get-Content shots/log.txt, shots/errors.txt, shots/crash.txt -ErrorAction Ignore
@@ -30,10 +30,10 @@ jobs:
         shell: pwsh
         run: |
           if (-not (Test-Path 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe')) { choco install innosetup -y --no-progress }
-          & 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe' /Q installer\wisp.iss; if ($LASTEXITCODE) { exit 1 }
+          & 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe' /Q installer\diglett.iss; if ($LASTEXITCODE) { exit 1 }
           Get-Item out/* | Format-Table Name,Length
       - uses: actions/upload-artifact@v4
-        with: { name: Wisp-Setup, path: out/Wisp-Setup.exe }
+        with: { name: Diglett-Setup, path: out/Diglett-Setup.exe }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: test-results, path: shots }
@@ -41,31 +41,32 @@ jobs:
         shell: bash
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          sha256sum out/Wisp-Setup.exe
-          gh release view "v$WISP_VERSION" >/dev/null 2>&1 || gh release create "v$WISP_VERSION" --title "Wisp $WISP_VERSION" --notes "Download Wisp-Setup.exe and open it."
-          gh release upload "v$WISP_VERSION" out/Wisp-Setup.exe --clobber
+          sha256sum out/Diglett-Setup.exe
+          gh release view "v$WISP_VERSION" >/dev/null 2>&1 || gh release create "v$WISP_VERSION" --title "Diglett $WISP_VERSION" --notes "Download Diglett-Setup.exe and open it."
+          gh release upload "v$WISP_VERSION" out/Diglett-Setup.exe --clobber
       - name: Try the installer
         shell: pwsh
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          gh release download v0.6.0 -p Wisp-Setup.exe -D prev; Start-Process prev/Wisp-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
+          gh release download v0.6.1 -p Wisp-Setup.exe -D prev; Start-Process prev/Wisp-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
           $e = "$env:LOCALAPPDATA\Programs\Wisp\Wisp.exe"; $p = Start-Process $e -PassThru; Start-Sleep 20; $p.CloseMainWindow() | Out-Null; Start-Sleep 5
           "BEFORE UPDATE " + (Get-Item $e).VersionInfo.ProductVersion + " " + (Get-Content "$env:LOCALAPPDATA\Wisp\extensions.json" -ErrorAction Ignore) | Tee-Object -Append shots/log.txt
-          Start-Process out/Wisp-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
-          $e = "$env:LOCALAPPDATA\Programs\Wisp\Wisp.exe"; $p = Start-Process $e -PassThru; Start-Sleep 20
+          Start-Process out/Diglett-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
+          $e = "$env:LOCALAPPDATA\Programs\Wisp\Diglett.exe"; $p = Start-Process $e -PassThru; Start-Sleep 20
           $p.Refresh(); "INSTALLED running=$(-not $p.HasExited) title=$($p.MainWindowTitle)" | Tee-Object -Append shots/log.txt
           "AFTER UPDATE " + (Get-Item $e).VersionInfo.ProductVersion + " " + (Get-Content "$env:LOCALAPPDATA\Wisp\extensions.json" -ErrorAction Ignore) + " old blocker folder: " + (Test-Path "$env:LOCALAPPDATA\Programs\Wisp\ublock") | Tee-Object -Append shots/log.txt
           Get-Content "$env:LOCALAPPDATA\Wisp\errors.txt" -ErrorAction Ignore | Tee-Object -Append shots/log.txt
+          "LEFTOVERS old exe $(Test-Path "$env:LOCALAPPDATA\Programs\Wisp\Wisp.exe") old shortcut $(Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Wisp.lnk") new shortcut $(Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Diglett.lnk") data $(Get-ChildItem $env:LOCALAPPDATA -Directory | Where-Object Name -match '^(Wisp|Diglett)$' | ForEach-Object Name)" | Tee-Object -Append shots/log.txt
           $n = @(Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'msedgewebview2.exe' -and $_.CommandLine -match 'Wisp.Profile' }).Count; "MEMORY one new tab: Wisp in RAM $([int]((Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Filter "IDProcess=$($p.Id)").WorkingSetPrivate/1MB)) MB, web processes $n" | Tee-Object -Append shots/log.txt
       - name: Compare memory with other browsers
         if: github.event_name == 'workflow_dispatch'
         shell: pwsh
         continue-on-error: true
         run: |
-          Stop-Process -Name Wisp -Force -ErrorAction Ignore; Start-Sleep 3
+          Stop-Process -Name Diglett -Force -ErrorAction Ignore; Start-Sleep 3
           $urls = 'Formula_One','Max_Verstappen','Real_Madrid_CF','Web_browser','New_York_City' | ForEach-Object { "https://en.wikipedia.org/wiki/$_" }
           $t = "$env:TEMP\cmp"; $list = @(
-            @{ n='Wisp'; e="$env:LOCALAPPDATA\Programs\Wisp\Wisp.exe"; a=@(); m={ $_.Name -eq 'Wisp.exe' -or ($_.Name -eq 'msedgewebview2.exe' -and $_.CommandLine -match 'Wisp.Profile') } },
+            @{ n='Wisp'; e="$env:LOCALAPPDATA\Programs\Wisp\Diglett.exe"; a=@(); m={ $_.Name -eq 'Wisp.exe' -or ($_.Name -eq 'msedgewebview2.exe' -and $_.CommandLine -match 'Wisp.Profile') } },
             @{ n='Firefox'; e='C:\Program Files\Mozilla Firefox\firefox.exe'; a=@('-no-remote','-profile',"$t\ff"); m={ $_.Name -eq 'firefox.exe' } },
             @{ n='Chrome'; e='C:\Program Files\Google\Chrome\Application\chrome.exe'; a=@("--user-data-dir=$t\ch",'--no-first-run'); m={ $_.Name -eq 'chrome.exe' } },
             @{ n='Edge'; e='C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'; a=@("--user-data-dir=$t\ed",'--no-first-run'); m={ $_.Name -eq 'msedge.exe' } })

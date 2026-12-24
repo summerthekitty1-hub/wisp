@@ -53,8 +53,8 @@ namespace Wisp
         public MainWindow(string[] links)
         {
             Me = this; startLinks = links; engine = Engine.Start(); if (!Store.Private) Extensions.Preload();
-            Title = "Wisp"; FontFamily = App.Font; FontSize = 14; MinWidth = 480; MinHeight = 320; UseLayoutRounding = true;
-            Icon = BitmapFrame.Create(new Uri("pack://application:,,,/Wisp;component/wisp.ico"));
+            Title = "Diglett"; FontFamily = App.Font; FontSize = 14; MinWidth = 480; MinHeight = 320; UseLayoutRounding = true;
+            Icon = BitmapFrame.Create(new Uri("pack://application:,,,/Diglett;component/diglett.ico"));
             this.Res(BackgroundProperty, "Bar").Res(ForegroundProperty, "Ink");
             var spot = Store.Private ? null : Store.Read<Store.Spot>("window.json");
             Width = Math.Min(1280, SystemParameters.WorkArea.Width * .9); Height = Math.Min(840, SystemParameters.WorkArea.Height * .9); WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -70,7 +70,7 @@ namespace Wisp
             puzzle = Look.Button(Look.Icon(I.Puzzle), "Extensions", ExtensionsCard);
             download = Look.Button(Look.Icon(I.Down), "Downloads (Ctrl+J)", () => OpenOwn("downloads")); download.Visibility = Visibility.Collapsed;
             menu = Look.Button(Look.Icon(I.Menu), "Menu", MenuCard);
-            addExt = Look.Button(Look.Text("Add to Wisp", 14, "OnAccent"), "Add this extension to Wisp", async () => await AddExtension(Extensions.StoreId(Current?.Url), null), double.NaN, 34); addExt.Padding = new Thickness(12, 0, 12, 0); addExt.Margin = new Thickness(6, 0, 6, 0); addExt.SetResourceReference(BackgroundProperty, "Accent"); addExt.Visibility = Visibility.Collapsed;
+            addExt = Look.Button(Look.Text("Add to Diglett", 14, "OnAccent"), "Add this extension to Diglett", async () => await AddExtension(Extensions.StoreId(Current?.Url), null), double.NaN, 34); addExt.Padding = new Thickness(12, 0, 12, 0); addExt.Margin = new Thickness(6, 0, 6, 0); addExt.SetResourceReference(BackgroundProperty, "Accent"); addExt.Visibility = Visibility.Collapsed;
             min = Look.Button(Look.Icon(I.Min, 10, null, 11), "Minimize", () => WindowState = WindowState.Minimized, 46, 36, "Caption");
             max = Look.Button(Look.Icon(I.Max, 10, null, 11), "Maximize", () => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized, 46, 36, "Caption");
             shut = Look.Button(Look.Icon(I.X, 10, null, 11), "Close", Close, 46, 36, "Caption"); shut.Tag = "close";
@@ -137,7 +137,7 @@ namespace Wisp
 
         async Task Begin()
         {
-            var old = Store.Private ? null : Store.Read<List<Store.OpenTab>>("tabs.json");
+            var old = Store.Private ? null : Store.Read<List<Store.OpenTab>>("tabs.json"); if (old != null) foreach (var o in old) if (o.url?.StartsWith("wisp:") == true) o.url = "diglett:" + o.url.Substring(5); // from before the new name
             if (startLinks.Length > 0) OpenLinks(startLinks);
             else if (Store.Str("open") == "Last tabs" && old != null && old.Count > 0)
             {
@@ -146,7 +146,7 @@ namespace Wisp
             }
             else Open(Pages.Start, true, null);
             try { await engine; }
-            catch (Exception e) { App.Log(e); Look.Ask(this, "Wisp couldn't start its web engine", e.Message, "Close", null); Application.Current.Shutdown(); return; }
+            catch (Exception e) { App.Log(e); Look.Ask(this, "Diglett couldn't start its web engine", e.Message, "Close", null); Application.Current.Shutdown(); return; }
 #if SELFTEST
             if (Environment.GetEnvironmentVariable("WISP_TEST") is string to && !Store.Private) _ = Check(to);
 #endif
@@ -274,7 +274,7 @@ namespace Wisp
             for (var i = 0; i < list.Count; i++)
                 if (i >= row.Children.Count || row.Children[i] != list[i]) { if (row.Children.Contains(list[i])) row.Children.Remove(list[i]); row.Children.Insert(i, list[i]); }
             strip.Wide = Bar; strip.InvalidateMeasure();
-            Title = Current == null ? "Wisp" : Current.Title + " - Wisp";
+            Title = Current == null ? "Diglett" : Current.Title + " - Diglett";
         }
         readonly Dictionary<Tab, KeyValuePair<string, FrameworkElement>> drawn = new Dictionary<Tab, KeyValuePair<string, FrameworkElement>>(); FrameworkElement barTab; Button plus;
         object SideNew() { var s = new StackPanel { Orientation = Orientation.Horizontal }; s.Children.Add(Look.Icon(I.Plus)); var t = Look.Text("New tab", 14, "Muted"); t.Margin = new Thickness(10, 0, 0, 0); s.Children.Add(t); return s; }
@@ -404,7 +404,7 @@ namespace Wisp
             addExt.Visibility = !Store.Private && Extensions.StoreId(t?.Url) is string id && Extensions.All.All(x => x.Id != id) ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        static string Shown(string url, bool whole) => url.StartsWith(Pages.Start) ? "" : url.StartsWith("wisp://") ? "wisp:" + Regex.Replace(url.Substring(7), "/?(#.*)?$", "") : whole ? url : Regex.Replace(url, "^https://(www\\.)?|/$", "");
+        static string Shown(string url, bool whole) => url.StartsWith(Pages.Start) ? "" : url.StartsWith("diglett://") ? "diglett:" + Regex.Replace(url.Substring(10), "/?(#.*)?$", "") : whole ? url : Regex.Replace(url, "^https://(www\\.)?|/$", "");
         void ShowAddress() { typing = false; address.Text = Current == null ? "" : Shown(Current.Url, false); address.CaretIndex = 0; address.ScrollToHome(); }
 
         public void FullScreen(bool on)
@@ -419,12 +419,12 @@ namespace Wisp
         async void Leaving(object s, System.ComponentModel.CancelEventArgs e)
         {
             if (closing) return;
-            if (Tabs.Count > 1 && Store.On("warn") && Store.Str("open") != "Last tabs" && !Look.Ask(this, "Close " + Tabs.Count + " tabs?", "Wisp will close all of them.", "Close Wisp")) { e.Cancel = true; return; }
-            if (Downloads.Busy && !Look.Ask(this, "Stop the downloads?", "Files are still downloading. Closing Wisp stops them.", "Close Wisp")) { e.Cancel = true; return; }
+            if (Tabs.Count > 1 && Store.On("warn") && Store.Str("open") != "Last tabs" && !Look.Ask(this, "Close " + Tabs.Count + " tabs?", "Diglett will close all of them.", "Close Diglett")) { e.Cancel = true; return; }
+            if (Downloads.Busy && !Look.Ask(this, "Stop the downloads?", "Files are still downloading. Closing Diglett stops them.", "Close Diglett")) { e.Cancel = true; return; }
             if (!Store.Private)
             {
                 var r = RestoreBounds; if (!r.IsEmpty && !full) Store.Write("window.json", new Store.Spot { x = r.X, y = r.Y, w = r.Width, h = r.Height, max = WindowState == WindowState.Maximized });
-                Store.Write("tabs.json", Tabs.Where(t => t.Url.StartsWith("http") || t.Url.StartsWith("wisp:")).Select(t => new Store.OpenTab { title = t.Title, url = t.Url, active = t == Current }).ToList());
+                Store.Write("tabs.json", Tabs.Where(t => t.Url.StartsWith("http") || t.Url.StartsWith("diglett:")).Select(t => new Store.OpenTab { title = t.Title, url = t.Url, active = t == Current }).ToList());
             }
             closing = true; SystemEvents.UserPreferenceChanged -= Theme;
             if (!Store.Private && (Store.On("clear") || Store.On("clearCookies")) && Engine.Started)
@@ -449,7 +449,7 @@ namespace Wisp
         {
             text = (text ?? "").Trim(); guessed = false;
             if (text == "") return Pages.Start;
-            if (Regex.IsMatch(text, "^wisp:/*[a-z]+/?$")) return "wisp://" + Regex.Replace(text, "^wisp:/*|/$", "") + "/";
+            if (Regex.IsMatch(text, "^(wisp|diglett):/*[a-z]+/?$")) return "diglett://" + Regex.Replace(text, "^(wisp|diglett):/*|/$", "") + "/";
             if (Regex.IsMatch(text, @"^(https?|file|chrome-extension|view-source|about|edge):", RegexOptions.IgnoreCase) && !text.Contains(" ")) return text;
             if (Regex.IsMatch(text, @"^[a-z]:\\", RegexOptions.IgnoreCase) && File.Exists(text)) return new Uri(text).AbsoluteUri;
             if (Regex.IsMatch(text, @"^(localhost|\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:]+\])(:\d+)?([/?#]\S*)?$", RegexOptions.IgnoreCase)) return "http://" + text;
@@ -490,7 +490,7 @@ namespace Wisp
                 var low = q.ToLowerInvariant(); bool Hit(string t, string u) => t.ToLowerInvariant().Contains(low) || Regex.Replace(u, "^https?://(www\\.)?", "").ToLowerInvariant().Contains(low);
                 var seen = new HashSet<string>(); if (site != null) { seen.Add(site.url); typed = site.name; rows[0][1] = "Search " + Store.Str("engine"); if (site.name == q.ToLowerInvariant()) rows.Clear(); rows.Insert(0, new[] { site.name, "Open site", site.url }); }
                 foreach (var m in Store.Marks.Where(m => Hit(m.title, m.url)).Take(3)) if (seen.Add(m.url)) rows.Add(new[] { m.title, Shown(m.url, false), m.url });
-                foreach (var h in Store.History.Where(h => Hit(h.title, h.url)).OrderByDescending(h => h.count).Take(8)) if (seen.Add(h.url) && rows.Count < 7) rows.Add(new[] { h.title, Shown(h.url, false), h.url });
+                foreach (var h in Store.History.Where(h => h.Has(low)).OrderByDescending(h => h.count).Take(8)) if (seen.Add(h.url) && rows.Count < 7) rows.Add(new[] { h.title, Shown(h.url, false), h.url });
             }
             Tips(rows);
             if (!Store.On("suggest") || Store.Private || Finder[1] == null || q.Contains("://") || !Address(q, out _).StartsWith(Finder[0])) return;
@@ -513,7 +513,7 @@ namespace Wisp
                 b.MouseEnter += async (s, e) => { b.SetResourceReference(Border.BackgroundProperty, "Hover"); await Task.Delay(80); if (b.IsMouseOver && tips.IsOpen) Current?.Guess(go); }; b.MouseLeave += (s, e) => b.Background = Brushes.Transparent;
                 b.PreviewMouseDown += (s, e) => { e.Handled = true; Navigate(go, e.ChangedButton == MouseButton.Middle); }; tipList.Children.Add(b);
             }
-            if (tips == null) { tips = Look.Card(addressBox, tipList, 500, false); tips.StaysOpen = true; }
+            if (tips == null) { tips = Look.Card(addressBox, tipList, 500, false); tips.StaysOpen = true; tips.PopupAnimation = PopupAnimation.None; }
             ((Border)tips.Child).Width = Math.Max(360, addressBox.ActualWidth);
             tips.CustomPopupPlacementCallback = (pop, tgt, off) => new[] { new CustomPopupPlacement(new Point((tgt.Width - pop.Width) / 2, tgt.Height), PopupPrimaryAxis.Horizontal) };
             tips.IsOpen = true;
@@ -568,10 +568,10 @@ namespace Wisp
 
         public void OpenOwn(string page)
         {
-            CloseCards(); var url = "wisp://" + page + "/"; var t = Tabs.FirstOrDefault(x => x.Url.StartsWith(url));
+            CloseCards(); var url = "diglett://" + page + "/"; var t = Tabs.FirstOrDefault(x => x.Url.StartsWith(url));
             if (t != null) Show(t); else if (Current != null && Current.Url.StartsWith(Pages.Start)) Current.Go(url); else Open(url, true, Current);
         }
-        void NewPrivate() { CloseCards(); try { Process.Start(Path.Combine(Store.AppDir, "Wisp.exe"), "--private"); } catch (Exception e) { App.Log(e); } }
+        void NewPrivate() { CloseCards(); try { Process.Start(Path.Combine(Store.AppDir, "Diglett.exe"), "--private"); } catch (Exception e) { App.Log(e); } }
 
         // ---------- cards ----------
         public void Refocus() { Update(); }

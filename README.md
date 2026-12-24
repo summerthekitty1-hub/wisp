@@ -1,9 +1,9 @@
-# Wisp
+# Diglett
 
 A small, clean web browser for Windows.
 
-Every push builds a Windows installer: open **Actions**, pick the newest run and download **Wisp-Setup**.
+Every push builds a Windows installer: open **Actions**, pick the newest run and download **Diglett-Setup**.
 
 - `src/` the app (C# and WPF, using the WebView2 engine that comes with Windows)
-- `pages/app.html` Wisp's own pages, such as settings and history
+- `pages/app.html` Diglett's own pages, such as settings and history
 - `installer/` the installer

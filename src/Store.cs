@@ -8,14 +8,16 @@ using System.Windows.Threading;
 
 namespace Wisp
 {
-    // Everything Wisp remembers: settings, bookmarks, history and open tabs.
+    // Everything Diglett remembers: settings, bookmarks, history and open tabs.
     static class Store
     {
         public static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue, RecursionLimit = 100 };
         public static readonly string AppDir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
         public static readonly string Version = Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
         public static bool Private;
-        public static string Main = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Wisp");
+        // Diglett used to be called Wisp. Anyone who had it then keeps their folder, so nothing gets lost or signed out.
+        static string Home() { var at = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData); var old = Path.Combine(at, "Wisp"); return File.Exists(Path.Combine(old, "settings.json")) || Directory.Exists(Path.Combine(old, "Profile")) ? old : Path.Combine(at, "Diglett"); }
+        public static string Main = Home();
         public static string Data = Main;
 
         static readonly Dictionary<string, object> Defaults = new Dictionary<string, object>
@@ -33,7 +35,15 @@ namespace Wisp
         public static event Action<string> Changed;
 
         public class Mark { public string title { get; set; } public string url { get; set; } public string folder { get; set; } }
-        public class Visit { public string title { get; set; } public string url { get; set; } public long time { get; set; } public int count { get; set; } }
+        public class Visit
+        {
+            string name, low, site; public string title { get => name; set { name = value; low = null; } } public string url { get; set; } public long time { get; set; } public int count { get; set; }
+            // Worked out once, so searching a long history takes no time while typing
+            static string Bare(string u) { var i = u.IndexOf("://", StringComparison.Ordinal); i = i < 0 ? 0 : i + 3; return string.CompareOrdinal(u, i, "www.", 0, 4) == 0 ? u.Substring(i + 4) : u.Substring(i); }
+            public bool Has(string text) { if (low == null) low = (name + "\n" + Bare(url ?? "")).ToLowerInvariant(); return low.IndexOf(text, StringComparison.Ordinal) >= 0; }
+            // The site's name if this is its front page, otherwise nothing
+            public string Front() { if (site == null) site = url != null && url.StartsWith("https://", StringComparison.Ordinal) && Store.Front.IsMatch(url) ? Bare(url).Split('/')[0] : ""; return site; }
+        }
         public class OpenTab { public string title { get; set; } public string url { get; set; } public bool active { get; set; } }
         public class Spot { public double x { get; set; } public double y { get; set; } public double w { get; set; } public double h { get; set; } public bool max { get; set; } }
 
@@ -135,8 +145,7 @@ namespace Wisp
             Site best = null; if (start.Length == 0 || start.IndexOf(' ') >= 0) return null;
             foreach (var v in History)
             {
-                if (!v.url.StartsWith("https://", StringComparison.Ordinal) || v.url.Length < 12 || !Front.IsMatch(v.url)) continue;
-                var name = v.url.Substring(8, v.url.IndexOf('/', 8) - 8); if (name.StartsWith("www.")) name = name.Substring(4);
+                var name = v.Front(); if (name.Length == 0) continue;
                 if ((whole ? name == start : name.StartsWith(start, StringComparison.Ordinal)) && (best == null || v.count > best.count)) best = new Site { name = name, url = v.url, count = v.count };
             }
             return best;

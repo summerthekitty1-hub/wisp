@@ -25,7 +25,7 @@ namespace Wisp
         {
             pins.Children.Clear(); var mine = Extensions.All.ToList();
             puzzle.Visibility = mine.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-            foreach (var x in mine.Where(e => e.Pinned && e.Enabled && (e.Popup != null || e.Options != null))) { Button b = null; b = Look.Button(ExtFace(x, 18), x.Name, () => Press(x, b)); pins.Children.Add(b); }
+            foreach (var x in mine.Where(e => e.Pinned && e.Enabled && (e.Popup != null || e.Options != null || e.Click))) { Button b = null; b = Look.Button(ExtFace(x, 18), x.Name, () => Press(x, b)); pins.Children.Add(b); }
             Update();
         }
 
@@ -44,8 +44,18 @@ namespace Wisp
         void Press(Ext x, FrameworkElement at)
         {
             if (x.Popup != null) new ExtPopup(this, x, at).Show();
+            else if (x.Click) Tap(x);
             else if (x.Options != null) Open($"chrome-extension://{x.Id}/{x.Options.TrimStart('/')}", true, Current);
             else OpenOwn("extensions");
+        }
+
+        // Tells an extension without a popup that its button was pressed
+        async void Tap(Ext x)
+        {
+            var v = new WebView2 { Width = 10, Height = 10, Visibility = Visibility.Hidden, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+            try { Views.Children.Add(v); await v.EnsureCoreWebView2Async(Engine.Env); v.CoreWebView2.Navigate("chrome-extension://" + x.Id + "/wisp-click.html"); await Task.Delay(2000); }
+            catch (Exception e) { App.Log(e); }
+            finally { Views.Children.Remove(v); v.Dispose(); }
         }
 
         public async Task AddExtension(string id, string folder)

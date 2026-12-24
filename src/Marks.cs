@@ -81,7 +81,7 @@ namespace Wisp
                 s.Children.Add(Look.Row("Rename", "", () => Do(() => { var n = Look.AskText(this, "Rename bookmark", m.title, "Save"); if (n != null) Store.Rename(m, n); })));
                 s.Children.Add(Look.Row("Remove", "", () => Do(() => Store.RemoveMark(m.url))));
             }
-            else if (what is string f) s.Children.Add(Look.Row("Remove folder", "", () => Do(() => { var n = Store.Marks.Count(x => x.folder == f || x.folder?.StartsWith(f + "/") == true); if (Look.Ask(this, "Remove " + Last(f) + "?", "This removes the folder and the " + (n == 1 ? "bookmark" : n + " bookmarks") + " in it from Wisp. It can't be undone.", "Remove")) Store.RemoveFolder(f); })));
+            else if (what is string f) s.Children.Add(Look.Row("Remove folder", "", () => Do(() => { var n = Store.Marks.Count(x => x.folder == f || x.folder?.StartsWith(f + "/") == true); if (Look.Ask(this, "Remove " + Last(f) + "?", "This removes the folder and the " + (n == 1 ? "bookmark" : n + " bookmarks") + " in it from Diglett. It can't be undone.", "Remove")) Store.RemoveFolder(f); })));
             s.Children.Add(Look.Row("Hide the bookmarks bar", "Ctrl+Shift+B", () => Do(() => Store.Set("marks", false))));
             Pop(at, s, 280, false);
         }

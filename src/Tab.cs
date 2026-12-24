@@ -23,13 +23,13 @@ namespace Wisp
         public event Action<Tab> Changed;
         Task making;
         bool ours, tryPlain;
-        // A page Wisp thinks is next. It opens out of sight in an empty tab and is shown if it turns out to be right.
+        // A page Diglett thinks is next. It opens out of sight in an empty tab and is shown if it turns out to be right.
         string guess, wanted; bool guessDone, guessOk, stale, unsaid; ulong nav;
         // A picture of the page from before it was let go of. It shows while the page loads again.
         byte[] shot; int scroll; bool again, leaving; Image still; DateTime shown;
 
         public CoreWebView2 Core => View?.CoreWebView2;
-        public bool Internal => Url.StartsWith("wisp:");
+        public bool Internal => Url.StartsWith("diglett:");
         public bool Active => MainWindow.Me.Current == this;
         public bool Fresh; // the engine is warmed up for this tab, but no page has opened yet
         public bool OnStart => Url.StartsWith(Pages.Start) && (View == null || Fresh);
@@ -57,9 +57,9 @@ namespace Wisp
             Engine.Tune(); if (!Engine.Started) { Engine.Started = true; LoadExtensions(); }
             v.ZoomFactor = double.Parse(Store.Str("zoom").TrimEnd('%')) / 100;
             s.IsSwipeNavigationEnabled = false; c.IsMuted = Muted;
-            c.AddWebResourceRequestedFilter("wisp://*", CoreWebView2WebResourceContext.All);
+            c.AddWebResourceRequestedFilter("diglett://*", CoreWebView2WebResourceContext.All);
             c.WebResourceRequested += Pages.Serve;
-            c.WebMessageReceived += (o, e) => { if (e.Source.StartsWith("wisp://")) Pages.Message(this, e.WebMessageAsJson); };
+            c.WebMessageReceived += (o, e) => { if (e.Source.StartsWith("diglett://")) Pages.Message(this, e.WebMessageAsJson); };
             if (Store.On("early")) _ = c.AddScriptToExecuteOnDocumentCreatedAsync(Early);
             c.BasicAuthenticationRequested += (o, e) => { if (guess != null) e.Cancel = true; };
             c.LaunchingExternalUriScheme += (o, e) => { if (guess != null) e.Cancel = true; };
@@ -155,11 +155,11 @@ namespace Wisp
                 wanted = null; var had = guess; guess = null; if (url != Url) Uncover();
                 if (had != null && had == url && Core != null && (!guessDone || guessOk)) { Adopt(url); return; }
                 if (had != null && Core != null) { stale = true; unsaid = !had.EndsWith("/generate_204"); Core.IsMuted = Muted; var v = View; _ = MainWindow.Me.Dispatcher.InvokeAsync(async () => { await Task.Delay(5000); if (View == v) Said(); }); }
-                ours = url.StartsWith("wisp:"); Url = url;
+                ours = url.StartsWith("diglett:"); Url = url;
                 if (OnStart) { Title = "New tab"; Icon = null; Tell(); return; }
                 Fresh = false; began = true; Tell();
                 await Ready(); if (Core == null) return;
-                ours = url.StartsWith("wisp:"); Fresh = false; Core.Navigate(url); Place(); Tell();
+                ours = url.StartsWith("diglett:"); Fresh = false; Core.Navigate(url); Place(); Tell();
                 if (Active && !url.StartsWith(Pages.Start)) MainWindow.Me.FocusPage(this);
             }
             catch (Exception e) { App.Log(e); }
@@ -170,8 +170,8 @@ namespace Wisp
         void Starting(object o, CoreWebView2NavigationStartingEventArgs e)
         {
             nav = e.NavigationId; if (guess != null) { if (!e.Uri.StartsWith("http")) e.Cancel = true; return; }
-            // Websites can't open Wisp's own pages
-            if (e.Uri.StartsWith("wisp:") && !ours && !Internal && e.NavigationKind != CoreWebView2NavigationKind.BackOrForward) { e.Cancel = true; return; }
+            // Websites can't open Diglett's own pages
+            if (e.Uri.StartsWith("diglett:") && !ours && !Internal && e.NavigationKind != CoreWebView2NavigationKind.BackOrForward) { e.Cancel = true; return; }
             ours = false; Loading = true; if (e.NavigationKind != CoreWebView2NavigationKind.Reload) talking = false; Tell();
         }
 

@@ -11,10 +11,10 @@ jobs:
       - uses: actions/checkout@v4
       - shell: pwsh
         run: |
-          dotnet build Wisp.csproj -c Release -p:SelfTest=true -p:Bench=true -o bnew -v q; if ($LASTEXITCODE) { exit 1 }
+          dotnet build Diglett.csproj -c Release -p:SelfTest=true -p:Bench=true -o bnew -v q; if ($LASTEXITCODE) { exit 1 }
           New-Item -ItemType Directory pics -Force | Out-Null; $env:WISP_MODE = 'ext'; $env:WISP_LIST = "$pwd\bench\retry.txt"; $env:WISP_TEST = "$pwd\pics\log.txt"
-          $p = Start-Process bnew/Wisp.exe -PassThru; if (-not $p.WaitForExit(900000)) { 'TIMED OUT' | Add-Content pics/log.txt; Stop-Process -Name Wisp -Force }
-          foreach ($f in '--disable-features=UserScriptUserExtensionToggle','--enable-features=UserScriptsAllowedByDefault') { "X flags $f" | Add-Content pics/log.txt; $env:WISP_FLAGS = $f; 'dhdgffkkebhmkfjojejmpbldmpobfkfo Tampermonkey' | Set-Content tm.txt; $env:WISP_LIST = "$pwd\tm.txt"; $p = Start-Process bnew/Wisp.exe -PassThru; if (-not $p.WaitForExit(90000)) { Stop-Process -Name Wisp -Force } }
+          $p = Start-Process bnew/Diglett.exe -PassThru; if (-not $p.WaitForExit(900000)) { 'TIMED OUT' | Add-Content pics/log.txt; Stop-Process -Name Diglett -Force }
+          foreach ($f in '--disable-features=UserScriptUserExtensionToggle','--enable-features=UserScriptsAllowedByDefault') { "X flags $f" | Add-Content pics/log.txt; $env:WISP_FLAGS = $f; 'dhdgffkkebhmkfjojejmpbldmpobfkfo Tampermonkey' | Set-Content tm.txt; $env:WISP_LIST = "$pwd\tm.txt"; $p = Start-Process bnew/Diglett.exe -PassThru; if (-not $p.WaitForExit(90000)) { Stop-Process -Name Diglett -Force } }
           Copy-Item "$env:TEMP\wisp-selftest\errors.txt" pics/errors.txt -ErrorAction Ignore
           "=== tabs"; Get-Content pics/log.txt; Get-Content pics/errors.txt -ErrorAction Ignore
       - if: always()
@@ -30,10 +30,10 @@ jobs:
       - uses: actions/checkout@v4
       - shell: pwsh
         run: |
-          dotnet build Wisp.csproj -c Release -p:SelfTest=true -p:Bench=true -o bnew -v q; if ($LASTEXITCODE) { exit 1 }
+          dotnet build Diglett.csproj -c Release -p:SelfTest=true -p:Bench=true -o bnew -v q; if ($LASTEXITCODE) { exit 1 }
           New-Item -ItemType Directory pics -Force | Out-Null; $env:WISP_MODE = 'smooth'; $env:WISP_TEST = "$pwd\pics\log.txt"
-          $p = Start-Process bnew/Wisp.exe -PassThru; if (-not $p.WaitForExit(400000)) { 'TIMED OUT' | Add-Content pics/log.txt; Stop-Process -Name Wisp -Force }
-          $env:WISP_KEEP = '1'; 'Z ok second start' | Add-Content pics/log.txt; $p = Start-Process bnew/Wisp.exe -PassThru; if (-not $p.WaitForExit(200000)) { 'TIMED OUT' | Add-Content pics/log.txt; Stop-Process -Name Wisp -Force }
+          $p = Start-Process bnew/Diglett.exe -PassThru; if (-not $p.WaitForExit(400000)) { 'TIMED OUT' | Add-Content pics/log.txt; Stop-Process -Name Diglett -Force }
+          $env:WISP_KEEP = '1'; 'Z ok second start' | Add-Content pics/log.txt; $p = Start-Process bnew/Diglett.exe -PassThru; if (-not $p.WaitForExit(200000)) { 'TIMED OUT' | Add-Content pics/log.txt; Stop-Process -Name Diglett -Force }
           Copy-Item "$env:TEMP\wisp-selftest\errors.txt" pics/errors.txt -ErrorAction Ignore
           "=== tabs"; Get-Content pics/log.txt; Get-Content pics/errors.txt -ErrorAction Ignore
   game:
@@ -44,10 +44,10 @@ jobs:
       - uses: actions/checkout@v4
       - shell: pwsh
         run: |
-          dotnet build Wisp.csproj -c Release -p:SelfTest=true -p:Bench=true -o bnew -v q; if ($LASTEXITCODE) { exit 1 }
+          dotnet build Diglett.csproj -c Release -p:SelfTest=true -p:Bench=true -o bnew -v q; if ($LASTEXITCODE) { exit 1 }
           & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /out:fakegame.exe bench\FakeGame.cs; if ($LASTEXITCODE) { exit 1 }
           New-Item -ItemType Directory pics -Force | Out-Null; $env:WISP_MODE = 'game'; $env:WISP_GAME = "$pwd\fakegame.exe"; $env:WISP_TEST = "$pwd\pics\log.txt"
-          $p = Start-Process bnew/Wisp.exe -PassThru; if (-not $p.WaitForExit(500000)) { 'TIMED OUT' | Add-Content pics/log.txt; Stop-Process -Name Wisp,fakegame -Force -ErrorAction Ignore }
+          $p = Start-Process bnew/Diglett.exe -PassThru; if (-not $p.WaitForExit(500000)) { 'TIMED OUT' | Add-Content pics/log.txt; Stop-Process -Name Diglett,fakegame -Force -ErrorAction Ignore }
           "=== tabs"; Get-Content pics/log.txt; Get-Content "$env:TEMP\wisp-selftest\errors.txt" -ErrorAction Ignore
   perf:
     if: contains(github.event.head_commit.message, 'perf')
@@ -57,12 +57,12 @@ jobs:
       - uses: actions/checkout@v4
       - shell: pwsh
         run: |
-          dotnet build Wisp.csproj -c Release -p:SelfTest=true -p:Bench=true -o bnew -v q; if ($LASTEXITCODE) { exit 1 }
+          dotnet build Diglett.csproj -c Release -p:SelfTest=true -p:Bench=true -o bnew -v q; if ($LASTEXITCODE) { exit 1 }
           python bench/browsers.py "$pwd\fake"; $env:WISP_BROWSERS = "$pwd\fake"
           New-Item -ItemType Directory pics -Force | Out-Null; $env:WISP_MODE = 'perf'; $env:WISP_TEST = "$pwd\pics\log.txt"
-          $p = Start-Process bnew/Wisp.exe -PassThru; if (-not $p.WaitForExit(600000)) { 'TIMED OUT' | Add-Content pics/log.txt; Stop-Process -Name Wisp -Force }
+          $p = Start-Process bnew/Diglett.exe -PassThru; if (-not $p.WaitForExit(600000)) { 'TIMED OUT' | Add-Content pics/log.txt; Stop-Process -Name Diglett -Force }
           Copy-Item "$env:TEMP\wisp-selftest\errors.txt" pics/errors.txt -ErrorAction Ignore
-          foreach ($f in ' ','--enable-features=BackForwardCache','--enable-features=msWebView2EnableBackForwardCache','--enable-features=msEdgeWebView2BackForwardCache,BackForwardCache') { $env:WISP_BF = $f; $env:WISP_FLAGS = $f; $p = Start-Process bnew/Wisp.exe -PassThru; if (-not $p.WaitForExit(60000)) { Stop-Process -Name Wisp -Force }; Start-Sleep 2 }
+          foreach ($f in ' ','--enable-features=BackForwardCache','--enable-features=msWebView2EnableBackForwardCache','--enable-features=msEdgeWebView2BackForwardCache,BackForwardCache') { $env:WISP_BF = $f; $env:WISP_FLAGS = $f; $p = Start-Process bnew/Diglett.exe -PassThru; if (-not $p.WaitForExit(60000)) { Stop-Process -Name Diglett -Force }; Start-Sleep 2 }
           "=== tabs"; Get-Content pics/log.txt; Get-Content pics/errors.txt -ErrorAction Ignore
       - if: always()
         shell: bash
@@ -77,10 +77,10 @@ jobs:
       - uses: actions/checkout@v4
       - shell: pwsh
         run: |
-          dotnet build Wisp.csproj -c Release -p:SelfTest=true -p:Bench=true -o bnew -v q; if ($LASTEXITCODE) { exit 1 }
+          dotnet build Diglett.csproj -c Release -p:SelfTest=true -p:Bench=true -o bnew -v q; if ($LASTEXITCODE) { exit 1 }
           New-Item -ItemType Directory pics -Force | Out-Null
           if ('${{ contains(github.event.head_commit.message, 'short') }}' -eq 'true') { $env:WISP_SHORT = '1' }
-          $env:WISP_MODE = 'tabs'; $env:WISP_TEST = "$pwd\pics\log.txt"; $p = Start-Process bnew/Wisp.exe -PassThru; if (-not $p.WaitForExit(600000)) { 'TIMED OUT' | Add-Content pics/log.txt; Stop-Process -Name Wisp -Force }
+          $env:WISP_MODE = 'tabs'; $env:WISP_TEST = "$pwd\pics\log.txt"; $p = Start-Process bnew/Diglett.exe -PassThru; if (-not $p.WaitForExit(600000)) { 'TIMED OUT' | Add-Content pics/log.txt; Stop-Process -Name Diglett -Force }
           "=== tabs"; Get-Content pics/log.txt; Get-Content "$env:TEMP\wisp-selftest\errors.txt" -ErrorAction Ignore
       - if: always()
         shell: bash
@@ -95,9 +95,9 @@ jobs:
       - uses: actions/checkout@v4
       - shell: pwsh
         run: |
-          dotnet build Wisp.csproj -c Release -p:SelfTest=true -p:Bench=true -o bnew -v q; if ($LASTEXITCODE) { exit 1 }
+          dotnet build Diglett.csproj -c Release -p:SelfTest=true -p:Bench=true -o bnew -v q; if ($LASTEXITCODE) { exit 1 }
           $env:WISP_MODE = 'keys'
-          foreach ($v in 'bnew','bnew') { $env:WISP_TEST = "$pwd\$v.txt"; $p = Start-Process $v/Wisp.exe -PassThru; if (-not $p.WaitForExit(150000)) { 'TIMED OUT' | Add-Content "$v.txt"; Stop-Process -Name Wisp -Force }; Start-Sleep 3; "=== $v"; Get-Content "$v.txt"; Get-Content "$env:TEMP\wisp-selftest\errors.txt" -ErrorAction Ignore }
+          foreach ($v in 'bnew','bnew') { $env:WISP_TEST = "$pwd\$v.txt"; $p = Start-Process $v/Diglett.exe -PassThru; if (-not $p.WaitForExit(150000)) { 'TIMED OUT' | Add-Content "$v.txt"; Stop-Process -Name Diglett -Force }; Start-Sleep 3; "=== $v"; Get-Content "$v.txt"; Get-Content "$env:TEMP\wisp-selftest\errors.txt" -ErrorAction Ignore }
   youtube:
     if: contains(github.event.head_commit.message, 'youtube')
     runs-on: windows-latest
@@ -113,5 +113,5 @@ jobs:
       - shell: pwsh
         env: { WISP_FLAGS: "${{ matrix.f }}" }
         run: |
-          dotnet build Wisp.csproj -c Release -p:SelfTest=true -p:Bench=true -o bnew -v q; if ($LASTEXITCODE) { exit 1 }
-          foreach ($i in 1,2) { $env:WISP_TEST = "$pwd\y$i.txt"; $p = Start-Process bnew/Wisp.exe -PassThru; if (-not $p.WaitForExit(420000)) { 'TIMED OUT' | Add-Content "y$i.txt"; Stop-Process -Name Wisp -Force }; Start-Sleep 3; "=== ${{ matrix.n }} $i"; Get-Content "y$i.txt"; Get-Content "$env:TEMP\wisp-selftest\errors.txt" -ErrorAction Ignore }
+          dotnet build Diglett.csproj -c Release -p:SelfTest=true -p:Bench=true -o bnew -v q; if ($LASTEXITCODE) { exit 1 }
+          foreach ($i in 1,2) { $env:WISP_TEST = "$pwd\y$i.txt"; $p = Start-Process bnew/Diglett.exe -PassThru; if (-not $p.WaitForExit(420000)) { 'TIMED OUT' | Add-Content "y$i.txt"; Stop-Process -Name Diglett -Force }; Start-Sleep 3; "=== ${{ matrix.n }} $i"; Get-Content "y$i.txt"; Get-Content "$env:TEMP\wisp-selftest\errors.txt" -ErrorAction Ignore }

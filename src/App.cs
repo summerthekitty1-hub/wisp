@@ -16,7 +16,7 @@ namespace Wisp
     static class App
     {
         public static readonly FontFamily Font = new FontFamily("Segoe UI Variable Text, Segoe UI");
-        static string Pipe => "Wisp-" + Environment.UserName;
+        static string Pipe => "Diglett-" + Environment.UserName;
 
         [STAThread]
         static void Main(string[] args)
@@ -28,7 +28,7 @@ namespace Wisp
             Store.Main = Store.Data = Path.Combine(Path.GetTempPath(), "wisp-selftest");
             if (!Store.Private && Environment.GetEnvironmentVariable("WISP_KEEP") == null && Directory.Exists(Store.Data)) Directory.Delete(Store.Data, true);
 #endif
-            var temp = Path.Combine(Path.GetTempPath(), "WispPrivate");
+            var temp = Path.Combine(Path.GetTempPath(), "DiglettPrivate");
             if (Store.Private) Store.Data = Path.Combine(temp, Process.GetCurrentProcess().Id.ToString());
             Mutex one = null;
             if (!Store.Private)
@@ -47,7 +47,7 @@ namespace Wisp
             try { CoreWebView2Environment.GetAvailableBrowserVersionString(); }
             catch (WebView2RuntimeNotFoundException)
             {
-                if (MessageBox.Show("Wisp needs a free Windows part called WebView2, and this PC doesn't have it. Open Microsoft's download page?", "Wisp", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
+                if (MessageBox.Show("Diglett needs a free Windows part called WebView2, and this PC doesn't have it. Open Microsoft's download page?", "Diglett", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
                     Process.Start("https://go.microsoft.com/fwlink/p/?LinkId=2124703");
                 return;
             }
@@ -67,7 +67,7 @@ namespace Wisp
         {
             if (!Directory.Exists(temp)) return;
             foreach (var d in Directory.GetDirectories(temp))
-                if (!int.TryParse(Path.GetFileName(d), out var id) || !Process.GetProcessesByName("Wisp").Any(p => p.Id == id)) try { Directory.Delete(d, true); } catch { }
+                if (!int.TryParse(Path.GetFileName(d), out var id) || !Process.GetProcessesByName("Diglett").Any(p => p.Id == id)) try { Directory.Delete(d, true); } catch { }
         }
 
         static void Send(string[] links)

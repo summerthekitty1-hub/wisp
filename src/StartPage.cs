@@ -32,7 +32,7 @@ namespace Wisp
             find.MouseLeftButtonDown += (s, e) => box.Focus(); box.GotKeyboardFocus += (s, e) => find.SetResourceReference(Border.BorderBrushProperty, "Accent"); box.LostKeyboardFocus += (s, e) => find.BorderBrush = Brushes.Transparent;
             clock.HorizontalAlignment = HorizontalAlignment.Center; clock.Margin = new Thickness(0, 0, 0, 30); pins.Margin = new Thickness(0, 34, 0, 0);
             var all = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(24) }; all.Children.Add(clock); all.Children.Add(find); all.Children.Add(pins);
-            if (Store.Private) { var t = Look.Text("Wisp forgets this window\u2019s history, cookies and logins when you close it. Files you download stay, and websites and your internet provider can still see what you visit.", 14, "Muted"); t.TextWrapping = TextWrapping.Wrap; t.TextAlignment = TextAlignment.Center; t.MaxWidth = 380; t.LineHeight = 21; t.Margin = new Thickness(0, 34, 0, 0); all.Children.Add(t); }
+            if (Store.Private) { var t = Look.Text("Diglett forgets this window\u2019s history, cookies and logins when you close it. Files you download stay, and websites and your internet provider can still see what you visit.", 14, "Muted"); t.TextWrapping = TextWrapping.Wrap; t.TextAlignment = TextAlignment.Center; t.MaxWidth = 380; t.LineHeight = 21; t.Margin = new Thickness(0, 34, 0, 0); all.Children.Add(t); }
             Children.Add(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Content = all, Focusable = false });
             tick.Tick += (s, e) => Time();
             IsVisibleChanged += (s, e) => { if (IsVisible) { box.Text = ""; Fill(); } else tick.Stop(); };

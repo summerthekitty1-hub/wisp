@@ -4,13 +4,13 @@
     <TargetFramework>net48</TargetFramework>
     <UseWPF>true</UseWPF>
     <LangVersion>latest</LangVersion>
-    <AssemblyName>Wisp</AssemblyName>
+    <AssemblyName>Diglett</AssemblyName>
     <RootNamespace>Wisp</RootNamespace>
-    <Version>0.6.1</Version>
-    <Product>Wisp</Product>
+    <Version>0.7.0</Version>
+    <Product>Diglett</Product>
     <PlatformTarget>x64</PlatformTarget>
     <DebugType>none</DebugType>
-    <ApplicationIcon>wisp.ico</ApplicationIcon>
+    <ApplicationIcon>diglett.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <EnableDefaultPageItems>false</EnableDefaultPageItems>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
@@ -27,7 +27,7 @@
     <Reference Include="System.IO.Compression" />
     <Reference Include="System.IO.Compression.FileSystem" />
     <EmbeddedResource Include="pages\*.html" LogicalName="%(Filename)%(Extension)" />
-    <Resource Include="wisp.ico" />
+    <Resource Include="diglett.ico" />
     <Compile Remove="bench\**;old\**;ubol\**" />
     <Compile Remove="src\SelfTest.cs" Condition="'$(Bench)'=='true'" />
     <Compile Include="bench\Bench.cs" Condition="'$(Bench)'=='true'" />

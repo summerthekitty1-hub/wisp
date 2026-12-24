@@ -15,7 +15,7 @@ using Microsoft.Win32;
 
 namespace Wisp
 {
-    // Colors, icons and the few controls Wisp draws itself.
+    // Colors, icons and the few controls Diglett draws itself.
     static class Look
     {
         // light, text on it, dark, text on it
