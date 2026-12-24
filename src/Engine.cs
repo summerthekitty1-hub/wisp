@@ -192,8 +192,25 @@ namespace Wisp
                     if ((size += e.Length) > 500_000_000) throw new Exception("This extension is too big.");
                     Directory.CreateDirectory(Path.GetDirectoryName(p)); e.ExtractToFile(p, true);
                 }
-            var m = Manifest(to); m["key"] = key; m.Remove("update_url");
+            var m = Manifest(to); m["key"] = key; m.Remove("update_url"); Adapt(to, m);
             File.WriteAllText(Path.Combine(to, "manifest.json"), Store.Json.Serialize(m));
+        }
+
+        // Here every tab counts as its own window, so "the active tab" would be the extension's own popup.
+        // This small helper points it at the page the user was looking at.
+        public const string Helper = @"(()=>{const T=self.chrome&&chrome.tabs;if(!T||T.wisp)return;const q=T.query.bind(T),me=location.origin+'/';T.wisp=1;
+const asked=o=>o&&o.active&&(o.currentWindow||o.lastFocusedWindow||Object.keys(o).length===1);
+const find=async o=>{if(!asked(o))return q(o||{});const all=(await q({})).filter(t=>!(t.url||'').startsWith(me)&&!(t.url||'').startsWith('chrome-extension://'));const hit=all.sort((a,b)=>(b.lastAccessed||0)-(a.lastAccessed||0))[0];return hit?[Object.assign({},hit,{active:true})]:[]};
+T.query=(o,cb)=>{const p=find(o);if(typeof cb!=='function')return p;p.then(cb)};
+if(self.document){T.create=(o,cb)=>{open(new URL((o&&o.url)||'about:blank',location.href).href);const p=Promise.resolve({id:-1,url:o&&o.url});if(typeof cb!=='function')return p;p.then(cb)}}})();";
+        static void Adapt(string dir, Dictionary<string, object> m)
+        {
+            var back = Map(m, "background"); var worker = back == null ? null : Str(back, "service_worker"); if (worker == null) return;
+            var name = worker.TrimStart('/'); var file = Path.GetFullPath(Path.Combine(dir, name.Replace('/', '\\'))); if (!file.StartsWith(Path.GetFullPath(dir)) || !File.Exists(file)) return;
+            var own = Path.GetFileName(name); var at = Path.GetDirectoryName(file); var folder = name.Substring(0, name.Length - own.Length);
+            File.WriteAllText(Path.Combine(at, "wisp-helper.js"), Helper);
+            var load = Str(back, "type") == "module" ? "import './wisp-helper.js';\nimport " + Store.Json.Serialize("./" + own) + ";\n" : "importScripts('/" + folder + "wisp-helper.js', " + Store.Json.Serialize("/" + name) + ");\n";
+            File.WriteAllText(Path.Combine(at, "wisp-worker.js"), load); back["service_worker"] = folder + "wisp-worker.js";
         }
 
         static IEnumerable<Tuple<int, int, int>> Fields(byte[] b, int at, int len)

@@ -81,6 +81,7 @@ namespace Wisp
                 {
                     await view.EnsureCoreWebView2Async(Engine.Env); var c = view.CoreWebView2; c.Settings.AreDefaultContextMenusEnabled = false; c.Settings.IsStatusBarEnabled = false;
                     c.NewWindowRequested += (o, a) => { a.Handled = true; owner.Open(a.Uri, true, owner.Current); Shut(); }; c.WindowCloseRequested += (o, a) => Shut();
+                    await c.AddScriptToExecuteOnDocumentCreatedAsync(Extensions.Helper);
                     c.Navigate($"chrome-extension://{x.Id}/{x.Popup.TrimStart('/')}");
                     for (var i = 0; i < 40 && !gone; i++)
                     {
@@ -93,6 +94,9 @@ namespace Wisp
                 catch (Exception ex) { if (!gone) App.Log(ex); }
             };
         }
+#if SELFTEST
+        public async Task<string> Ask(string code) => await view.CoreWebView2.CallDevToolsProtocolMethodAsync("Runtime.evaluate", Store.Json.Serialize(new { expression = code, awaitPromise = true, returnByValue = true }));
+#endif
         void Shut() { if (!gone) { gone = true; Dispatcher.BeginInvoke(new Action(Close)); } }
     }
 }

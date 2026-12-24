@@ -117,7 +117,7 @@ namespace Wisp
         }
         void Maximized()
         {
-            root.Margin = new Thickness(0, WindowState == WindowState.Maximized && !full ? 7 : 0, 0, 0);
+            Dispatcher.BeginInvoke(new Action(() => root.Margin = WindowState == WindowState.Maximized && !full ? Native.Overhang(new WindowInteropHelper(this).Handle, VisualTreeHelper.GetDpi(this).DpiScaleX) : new Thickness()), DispatcherPriority.Loaded);
             max.Content = Look.Icon(WindowState == WindowState.Maximized ? I.Restore : I.Max, 10, null, 11);
             if (Current?.Core != null) Current.Core.MemoryUsageTargetLevel = WindowState == WindowState.Minimized && !Current.Playing ? Microsoft.Web.WebView2.Core.CoreWebView2MemoryUsageTargetLevel.Low : Microsoft.Web.WebView2.Core.CoreWebView2MemoryUsageTargetLevel.Normal;
         }
@@ -159,8 +159,14 @@ namespace Wisp
             if (url != null) t.Url = url;
             Add(t, at); if (front) Show(t);
             if (url != null) t.Go(url);
-            if (front && url == Pages.Start) { address.Focus(); address.SelectAll(); }
+            if (front && url == Pages.Start) FocusAddress();
             return t;
+        }
+        // Web pages keep the real keyboard focus for a moment while they open or hide, so take it back until it sticks
+        async void FocusAddress()
+        {
+            var h = new WindowInteropHelper(this).Handle; address.Focus(); address.SelectAll();
+            for (var i = 0; i < 25 && IsActive && (i < 3 || address.IsKeyboardFocusWithin); i++) { if (Native.GetFocus() != h) { Native.SetFocus(h); if (!address.IsKeyboardFocusWithin) address.Focus(); } await Task.Delay(60); }
         }
         void Add(Tab t, int at) { Tabs.Insert(at, t); t.Changed += TabChanged; Draw(); }
 
@@ -230,13 +236,13 @@ namespace Wisp
             var on = t == Current; var g = new DockPanel { Margin = new Thickness(12, 0, 6, 0), LastChildFill = true };
             var face = Face(t); face.Margin = new Thickness(0, 0, 10, 0); face.Opacity = t.Loading ? .45 : 1; g.Children.Add(face);
             var x = Look.Button(Look.Icon(I.Close, 11, null, 12), "Close tab (Ctrl+W)", () => Close(t), 24, 24); DockPanel.SetDock(x, Dock.Right); g.Children.Add(x);
-            x.Visibility = Visibility.Collapsed; x.Focusable = false;
+            x.Visibility = on ? Visibility.Visible : Visibility.Collapsed; x.Focusable = false;
             if (t.Playing || t.Muted) { var s = Look.Button(Look.Icon(t.Muted ? I.Mute : I.Sound, 15), t.Muted ? "Unmute tab" : "Mute tab", () => Mute(t), 24, 24); s.Focusable = false; DockPanel.SetDock(s, Dock.Right); g.Children.Add(s); }
             g.Children.Add(Look.Text(t.Internal && t.Url.StartsWith(Pages.Start) ? "New tab" : t.Title));
             var b = new Border { Height = Side ? 40 : Store.Str("size") == "Compact" ? 32 : 38, CornerRadius = new CornerRadius(10), Child = g, Opacity = t.Asleep ? .7 : 1, ToolTip = t.Asleep ? t.Title + "\nAsleep to save memory" : t.Title, Margin = new Thickness(0, 0, 0, Side ? 4 : 0) };
             if (on) b.SetResourceReference(Border.BackgroundProperty, "Page"); else b.Background = Brushes.Transparent;
             b.MouseEnter += (s, e) => { x.Visibility = Visibility.Visible; if (!on) b.SetResourceReference(Border.BackgroundProperty, "Hover"); };
-            b.MouseLeave += (s, e) => { x.Visibility = Visibility.Collapsed; if (!on) b.Background = Brushes.Transparent; };
+            b.MouseLeave += (s, e) => { if (!on) x.Visibility = Visibility.Collapsed; if (!on) b.Background = Brushes.Transparent; };
             AutomationProperties.SetName(b, t.Title); Handle(b, t); return b;
         }
 
@@ -477,7 +483,7 @@ namespace Wisp
                 if (k == Key.T) a = sh ? Reopen : (Action)(() => Open(Pages.Start, true, null));
                 else if (k == Key.W || k == Key.F4) a = () => Close(Current);
                 else if (k == Key.Tab) a = () => Step(sh ? -1 : 1);
-                else if (k == Key.L) a = () => address.Focus();
+                else if (k == Key.L) a = FocusAddress;
                 else if (k == Key.D) a = Star;
                 else if (k == Key.H) a = () => OpenOwn("history"); else if (k == Key.J) a = () => OpenOwn("downloads"); else if (k == Key.O && sh) a = () => OpenOwn("bookmarks"); else if (k == Key.OemComma) a = () => OpenOwn("settings");
                 else if (k == Key.N) a = sh ? NewPrivate : (Action)(() => Open(Pages.Start, true, null));
@@ -485,10 +491,10 @@ namespace Wisp
                 else if (k >= Key.D1 && k <= Key.D8) a = () => Show(Tabs.ElementAtOrDefault(k - Key.D1)); else if (k == Key.D9) a = () => Show(Tabs.Last());
                 else if (k == Key.R && !address.IsKeyboardFocusWithin && Current?.View?.IsKeyboardFocusWithin != true) a = Reload;
             }
-            else if (alt && k == Key.D) a = () => address.Focus();
+            else if (alt && k == Key.D) a = FocusAddress;
             else if (alt && k == Key.Left) a = () => { if (Current?.Core?.CanGoBack == true) Current.Core.GoBack(); };
             else if (alt && k == Key.Right) a = () => { if (Current?.Core?.CanGoForward == true) Current.Core.GoForward(); };
-            else if (k == Key.F6) a = () => address.Focus();
+            else if (k == Key.F6) a = FocusAddress;
             else if (k == Key.F11) a = () => FullScreen(!full);
             else if (k == Key.Escape && cards.Any(p => p.IsOpen)) a = CloseCards;
             if (a == null) return; e.Handled = true; if (!e.IsRepeat || k == Key.Tab) Dispatcher.BeginInvoke(a);

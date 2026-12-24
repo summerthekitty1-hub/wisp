@@ -165,6 +165,21 @@ namespace Wisp
     {
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern short GetAsyncKeyState(int k);
         public static bool MiddleClicked() => GetAsyncKeyState(4) != 0;
+        [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern IntPtr SetFocus(IntPtr h);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern IntPtr GetFocus();
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] public struct Box { public int L, T, R, B; }
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] struct Screen { public int Size; public Box All, Work; public int Flags; }
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h, out Box b);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int MapWindowPoints(IntPtr a, IntPtr b, ref Box p, int n);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, int f);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr m, ref Screen s);
+        // How far a maximized window hangs over the edges of its screen
+        public static Thickness Overhang(IntPtr h, double scale)
+        {
+            var s = new Screen { Size = System.Runtime.InteropServices.Marshal.SizeOf(typeof(Screen)) }; if (!GetClientRect(h, out var c) || !GetMonitorInfo(MonitorFromWindow(h, 2), ref s)) return new Thickness();
+            MapWindowPoints(h, IntPtr.Zero, ref c, 2); double Over(int n) => Math.Max(0, Math.Min(n, 20)) / scale;
+            return new Thickness(Over(s.Work.L - c.L), Over(s.Work.T - c.T), Over(c.R - s.Work.R), Over(c.B - s.Work.B));
+        }
         [System.Runtime.InteropServices.DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int s);
     }
 }
