@@ -39,7 +39,9 @@ namespace Wisp
             var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
             app.DispatcherUnhandledException += (s, e) => { Log(e.Exception); e.Handled = app.MainWindow != null && app.MainWindow.IsLoaded; };
             TaskScheduler.UnobservedTaskException += (s, e) => { Log(e.Exception); e.SetObserved(); };
-            Store.Load(); Look.Styles(); Look.Apply();
+            // Windows remembers which code runs at the start and gets it ready on another core next time
+            Store.Load(); try { System.Runtime.ProfileOptimization.SetProfileRoot(Store.Data); System.Runtime.ProfileOptimization.StartProfile("startup.jit"); } catch { }
+            Look.Styles(); Look.Apply();
             try { CoreWebView2Environment.GetAvailableBrowserVersionString(); }
             catch (WebView2RuntimeNotFoundException)
             {

@@ -36,12 +36,13 @@ namespace Wisp
         readonly StackPanel sideTabs = new StackPanel();
         readonly TextBox address = new TextBox { FontSize = 14 };
         readonly TextBlock hint = Look.Text("Search or type an address", 14, "Muted");
-        readonly Button back, forward, reload, home, star, shield, menu, download, puzzle, addExt, min, max, shut;
+        readonly Button back, forward, reload, home, star, menu, download, puzzle, addExt, min, max, shut;
         readonly StackPanel left = new StackPanel { Orientation = Orientation.Horizontal }, right = new StackPanel { Orientation = Orientation.Horizontal }, pins = new StackPanel { Orientation = Orientation.Horizontal }, captions = new StackPanel { Orientation = Orientation.Horizontal };
         readonly Border addressBox = new Border { CornerRadius = new CornerRadius(10), Height = 36 };
         readonly DispatcherTimer sleeper = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
         readonly string[] startLinks;
         readonly List<Popup> cards = new List<Popup>();
+        readonly Task engine;
         bool typing, full, closing;
         WindowState before;
 
@@ -50,7 +51,7 @@ namespace Wisp
 
         public MainWindow(string[] links)
         {
-            Me = this; startLinks = links;
+            Me = this; startLinks = links; engine = Engine.Start();
             Title = "Wisp"; FontFamily = App.Font; FontSize = 14; MinWidth = 480; MinHeight = 320; UseLayoutRounding = true;
             Icon = BitmapFrame.Create(new Uri("pack://application:,,,/Wisp;component/wisp.ico"));
             this.Res(BackgroundProperty, "Bar").Res(ForegroundProperty, "Ink");
@@ -64,7 +65,6 @@ namespace Wisp
             reload = Look.Button(Look.Icon(I.Reload), "Reload (Ctrl+R)", Reload);
             home = Look.Button(Look.Icon(I.Home), "Start page", () => Current?.Go(Pages.Start));
             star = Look.Button(Look.Icon(I.Star, 16), "Bookmark this page (Ctrl+D)", Star, 30, 30);
-            shield = Look.Button(Look.Icon(I.Shield), "uBlock Origin Lite", ShieldCard);
             puzzle = Look.Button(Look.Icon(I.Puzzle), "Extensions", ExtensionsCard);
             download = Look.Button(Look.Icon(I.Down), "Downloads (Ctrl+J)", () => OpenOwn("downloads")); download.Visibility = Visibility.Collapsed;
             menu = Look.Button(Look.Icon(I.Menu), "Menu", MenuCard);
@@ -74,7 +74,7 @@ namespace Wisp
             shut = Look.Button(Look.Icon(I.X, 10, null, 11), "Close", Close, 46, 36, "Caption"); shut.Tag = "close";
             foreach (var b in new[] { min, max, shut }) { b.Focusable = false; captions.Children.Add(b); }
             foreach (var b in new[] { back, forward, reload, home }) left.Children.Add(b);
-            foreach (var b in new UIElement[] { addExt, pins, puzzle, shield, download, menu }) right.Children.Add(b);
+            foreach (var b in new UIElement[] { addExt, pins, puzzle, download, menu }) right.Children.Add(b);
             left.VerticalAlignment = right.VerticalAlignment = pins.VerticalAlignment = VerticalAlignment.Center; captions.VerticalAlignment = VerticalAlignment.Top;
 
             address.SetResourceReference(StyleProperty, "Plain"); AutomationProperties.SetName(address, "Search or type an address");
@@ -133,7 +133,7 @@ namespace Wisp
 
         async Task Begin()
         {
-            try { await Engine.Start(); }
+            try { await engine; }
             catch (Exception e) { App.Log(e); Look.Ask(this, "Wisp couldn't start its web engine", e.Message, "Close", null); Application.Current.Shutdown(); return; }
             var old = Store.Private ? null : Store.Read<List<Store.OpenTab>>("tabs.json");
             if (startLinks.Length > 0) OpenLinks(startLinks);
@@ -146,9 +146,7 @@ namespace Wisp
 #if SELFTEST
             if (Environment.GetEnvironmentVariable("WISP_TEST") is string to && !Store.Private) _ = Check(to);
 #endif
-            for (var i = 0; i < 200 && Extensions.Blocker == null; i++) await Task.Delay(100);
-            await Extensions.ApplyBlocker();
-            await Task.Delay(20000); await Extensions.CheckUpdates();
+            KeepSpare(); await Task.Delay(20000); await Extensions.CheckUpdates();
         }
         public void OpenLinks(string[] links)
         {
@@ -157,17 +155,18 @@ namespace Wisp
         }
         public void EngineDied()
         {
-            foreach (var t in Tabs) { t.Unload(); t.Asleep = t != Current; }
+            DropSpare(); foreach (var t in Tabs) { t.Unload(); t.Asleep = t != Current; }
             Engine.Started = false; Dispatcher.BeginInvoke(new Action(async () => { try { await Engine.Start(); Current?.Wake(); } catch (Exception e) { App.Log(e); } }));
         }
 
         // ---------- tabs ----------
         public Tab Open(string url, bool front, Tab from)
         {
-            var t = new Tab(); var at = from != null && Tabs.Contains(from) && (url == null || Store.On("nextTo")) ? Tabs.IndexOf(from) + 1 : Tabs.Count;
+            Tab t = null; if (url == Pages.Start && spare?.Loaded == true) { t = spare; spare = null; } else t = new Tab();
+            var ready = t.Loaded; var at = from != null && Tabs.Contains(from) && (url == null || Store.On("nextTo")) ? Tabs.IndexOf(from) + 1 : Tabs.Count;
             if (url != null) t.Url = url;
             Add(t, at); if (front) Show(t);
-            if (url != null) t.Go(url);
+            if (ready) { Pages.Refresh(); KeepSpare(); } else if (url != null) t.Go(url);
             if (front && url == Pages.Start) FocusAddress();
             return t;
         }
@@ -177,6 +176,20 @@ namespace Wisp
             if (t != Current || t.View == null || !IsActive) return;
             Native.SetFocus(new WindowInteropHelper(this).Handle); t.View.Focus();
         }
+        // One new tab is always open out of sight, so Ctrl+T shows it right away
+        Tab spare; bool sparing;
+        public IEnumerable<Tab> Spares => spare == null ? Enumerable.Empty<Tab>() : new[] { spare };
+        async void KeepSpare()
+        {
+            if (sparing) return; sparing = true;
+            try
+            {
+                await Task.Delay(700); for (var i = 0; i < 40 && Current?.Loading == true; i++) await Task.Delay(250);
+                if (spare == null && !closing && Store.On("ready") && Store.Str("memory") != "Maximum") { spare = new Tab(); spare.Go(Pages.Start); }
+            }
+            finally { sparing = false; }
+        }
+        void DropSpare() { var t = spare; spare = null; t?.Unload(); }
         // Web pages keep the real keyboard focus for a moment while they open or hide, so take it back until it sticks
         async void FocusAddress()
         {
@@ -223,18 +236,27 @@ namespace Wisp
         void Draw() { if (queued) return; queued = true; Dispatcher.BeginInvoke(new Action(() => { queued = false; DrawNow(); }), DispatcherPriority.Render); }
         void DrawNow()
         {
-            if (addressBox.Parent is Panel p && Bar) p.Children.Remove(addressBox);
-            strip.Children.Clear(); sideTabs.Children.Clear();
+            // Only tabs that changed are drawn again
+            var list = new List<UIElement>(); foreach (var gone in drawn.Keys.Where(k => !Tabs.Contains(k)).ToList()) drawn.Remove(gone);
             foreach (var t in Tabs)
             {
-                var e = t == Current && Bar ? BarTab(t) : TabItem(t);
-                if (Side) sideTabs.Children.Add(e); else { strip.Children.Add(e); if (t == Current) strip.Current = e; }
+                FrameworkElement e; var on = t == Current;
+                if (on && Bar) { drawn.Remove(t); e = barTab ?? (barTab = BarTab()); }
+                else
+                {
+                    var key = string.Join("|", on, Side, Store.Str("size"), t.Title, t.Internal ? t.Url : t.Host, t.Icon?.GetHashCode(), t.Loading, t.Asleep, t.Playing, t.Muted);
+                    if (!drawn.TryGetValue(t, out var was) || was.Key != key) drawn[t] = was = new KeyValuePair<string, FrameworkElement>(key, TabItem(t));
+                    e = was.Value;
+                }
+                list.Add(e); if (on) strip.Current = e;
             }
-            var plus = Look.Button(Side ? SideNew() : (object)Look.Icon(I.Plus), "New tab (Ctrl+T)", () => Open(Pages.Start, true, null), Side ? double.NaN : 36, Side ? 40 : 36);
-            if (Side) { plus.HorizontalContentAlignment = HorizontalAlignment.Left; plus.Padding = new Thickness(10, 0, 0, 0); sideTabs.Children.Add(plus); } else strip.Children.Add(plus);
+            if (plus == null) { plus = Look.Button(Side ? SideNew() : (object)Look.Icon(I.Plus), "New tab (Ctrl+T)", () => Open(Pages.Start, true, null), Side ? double.NaN : 36, Side ? 40 : 36); if (Side) { plus.HorizontalContentAlignment = HorizontalAlignment.Left; plus.Padding = new Thickness(10, 0, 0, 0); } }
+            list.Add(plus); var row = Side ? (Panel)sideTabs : strip;
+            if (!row.Children.Cast<UIElement>().SequenceEqual(list)) { row.Children.Clear(); foreach (var e in list) row.Children.Add(e); }
             strip.Wide = Bar; strip.InvalidateMeasure();
             Title = Current == null ? "Wisp" : Current.Title + " - Wisp";
         }
+        readonly Dictionary<Tab, KeyValuePair<string, FrameworkElement>> drawn = new Dictionary<Tab, KeyValuePair<string, FrameworkElement>>(); FrameworkElement barTab; Button plus;
         object SideNew() { var s = new StackPanel { Orientation = Orientation.Horizontal }; s.Children.Add(Look.Icon(I.Plus)); var t = Look.Text("New tab", 14, "Muted"); t.Margin = new Thickness(10, 0, 0, 0); s.Children.Add(t); return s; }
 
         FrameworkElement Face(Tab t)
@@ -261,12 +283,12 @@ namespace Wisp
             AutomationProperties.SetName(b, t.Title); Handle(b, t); return b;
         }
 
-        FrameworkElement BarTab(Tab t)
+        FrameworkElement BarTab()
         {
             var g = new DockPanel(); var b = new Border { Height = Store.Str("size") == "Compact" ? 34 : 38, Child = g };
             if (addressBox.Parent is Panel p) p.Children.Remove(addressBox);
             addressBox.Margin = new Thickness(0); addressBox.MaxWidth = double.PositiveInfinity; g.Children.Add(addressBox); WindowChrome.SetIsHitTestVisibleInChrome(b, true);
-            b.MouseDown += (s, e) => { if (e.ChangedButton == MouseButton.Middle) { e.Handled = true; Close(t); } };
+            b.MouseDown += (s, e) => { if (e.ChangedButton == MouseButton.Middle) { e.Handled = true; Close(Current); } };
             return b;
         }
 
@@ -304,6 +326,7 @@ namespace Wisp
         {
             var small = Store.Str("size") == "Compact"; double h1 = small ? 42 : 50, h2 = small ? 42 : 48;
             foreach (var e in new FrameworkElement[] { left, right, captions, addressBox, strip, sideTabs, star, address, hint }) Free(e);
+            strip.Children.Clear(); sideTabs.Children.Clear(); drawn.Clear(); barTab = null; plus = null;
             var box = new DockPanel { Margin = new Thickness(12, 0, 3, 0) }; DockPanel.SetDock(star, Dock.Right); box.Children.Add(star); var mid = new Grid(); mid.Children.Add(hint); mid.Children.Add(address); box.Children.Add(mid); addressBox.Child = box;
             addressBox.Height = small ? 32 : Bar ? 38 : 36; addressBox.SetResourceReference(Border.BackgroundProperty, Bar || Side ? "Field" : "Soft"); WindowChrome.SetIsHitTestVisibleInChrome(addressBox, true);
             var top = new DockPanel { Height = h1, LastChildFill = true }; DockPanel.SetDock(captions, Dock.Right); top.Children.Add(captions);
@@ -347,7 +370,7 @@ namespace Wisp
             markRow.Child = s;
         }
 
-        async void SettingChanged(string key)
+        void SettingChanged(string key)
         {
             try
             {
@@ -356,7 +379,7 @@ namespace Wisp
                 if (key == "marks" || key == "bookmarks") MarksBar();
                 if (key == "zoom" || key == "*") foreach (var t in Tabs) if (t.Core != null) t.View.ZoomFactor = double.Parse(Store.Str("zoom").TrimEnd('%')) / 100;
                 Engine.Tune(); Update(); Pages.Refresh();
-                if (key == "block" || key == "strength" || key == "cookies" || key == "allowed" || key == "*") { await Extensions.ApplyBlocker(); Update(); }
+                if (key == "ready" || key == "memory" || key == "*") { if (!Store.On("ready") || Store.Str("memory") == "Maximum") DropSpare(); else KeepSpare(); }
             }
             catch (Exception e) { App.Log(e); }
         }
@@ -365,11 +388,10 @@ namespace Wisp
         {
             var t = Current; var c = t?.Core;
             try { back.IsEnabled = c?.CanGoBack == true; forward.IsEnabled = c?.CanGoForward == true; } catch { }
-            reload.Content = Look.Icon(t?.Loading == true ? I.Stop : I.Reload);
+            var icon = t?.Loading == true ? I.Stop : I.Reload; if (!Equals(reload.Tag, icon)) { reload.Tag = icon; reload.Content = Look.Icon(icon); }
             if (!address.IsKeyboardFocusWithin) ShowAddress();
             var marked = t != null && Store.IsMarked(t.Url); star.Visibility = t == null || t.Internal ? Visibility.Collapsed : Visibility.Visible;
             star.SetResourceReference(ForegroundProperty, marked ? "Accent" : "Muted"); if (((Viewbox)star.Content).Child is Canvas cv && cv.Children[0] is System.Windows.Shapes.Path sp) { if (marked) sp.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "Accent"); else sp.Fill = null; }
-            var on = Store.On("block") && (t?.Host == null || !Store.Allowed.Contains(t.Host)); shield.Content = Look.Icon(on ? I.Shield : I.ShieldOff); shield.SetResourceReference(ForegroundProperty, on ? "Accent" : "Muted");
             addExt.Visibility = !Store.Private && Extensions.StoreId(t?.Url) is string id && Extensions.All.All(x => x.Id != id) ? Visibility.Visible : Visibility.Collapsed;
         }
 
@@ -404,7 +426,7 @@ namespace Wisp
             }
             Stop();
         }
-        void Stop() { sleeper.Stop(); foreach (var t in Tabs) t.Unload(); }
+        void Stop() { sleeper.Stop(); DropSpare(); foreach (var t in Tabs) t.Unload(); }
 
         // ---------- address bar ----------
         static readonly Dictionary<string, string[]> Engines = new Dictionary<string, string[]>
@@ -545,18 +567,6 @@ namespace Wisp
             if (Store.On("showMemory")) { var m = Look.Row("Memory in use", (Engine.Memory() / 1048576).ToString("N0", CultureInfo.CurrentCulture) + " MB", () => { }); m.IsHitTestVisible = false; s.Children.Add(m); }
             s.Children.Add(Look.Choice(new[] { "Light", "Dark", "Match Windows" }, Store.Str("theme"), v => Do(() => Store.Set("theme", v))));
             Pop(menu, s, 330);
-        }
-
-        void ShieldCard()
-        {
-            var s = new StackPanel(); var head = Look.Text("uBlock Origin Lite", 14, "Ink", FontWeights.SemiBold); head.Margin = new Thickness(12, 10, 12, 6); s.Children.Add(head);
-            if (Extensions.Blocker == null) { var t = Look.Text("Ad blocking is still starting. Try again in a few seconds.", 14, "Muted"); t.TextWrapping = TextWrapping.Wrap; t.Margin = new Thickness(12, 0, 12, 10); s.Children.Add(t); Pop(shield, s, 330); return; }
-            var host = Current?.Host; var on = Store.On("block");
-            s.Children.Add(Look.Switch("Block ads and trackers", on, v => Do(() => { Store.Set("block", v); Current?.Core?.Reload(); })));
-            if (on && host != null) s.Children.Add(Look.Switch("Block on " + Regex.Replace(host, "^www\\.", ""), !Store.Allowed.Contains(host), v => Do(async () => { Store.Allow(host, !v); await Extensions.ApplyBlocker(); Current?.Core?.Reload(); })));
-            if (on) s.Children.Add(Look.Choice(new[] { "Basic", "Optimal", "Complete" }, Store.Str("strength"), v => Do(() => Store.Set("strength", v))));
-            var more = Look.Row("Ad blocking settings", "", () => Do(() => Open("wisp://settings/#Ad%20blocking", true, Current))); more.Margin = new Thickness(0, 4, 0, 0); s.Children.Add(more);
-            Pop(shield, s, 330);
         }
 
         void TabCard(FrameworkElement at, Tab t)

@@ -21,9 +21,9 @@ namespace Wisp
 
         static object State() => new
         {
-            settings = Store.All(), dark = Look.Dark, isPrivate = Store.Private, version = Store.Version, blocker = Extensions.Blocker?.Version, allowed = Store.Allowed,
+            settings = Store.All(), dark = Look.Dark, isPrivate = Store.Private, version = Store.Version,
             marks = Store.Marks, downloads = Downloads.List.Select(d => d.Info()), folder = Store.Str("folder") != "" ? Store.Str("folder") : "Downloads",
-            extensions = Extensions.Mine.Select(e => new { id = e.Id, name = e.Name, about = e.About, version = e.Version, on = e.Enabled, pinned = e.Pinned, options = e.Options != null, icon = e.Icon != null }),
+            extensions = Extensions.All.Select(e => new { id = e.Id, name = e.Name, about = e.About, version = e.Version, on = e.Enabled, pinned = e.Pinned, options = e.Options != null, icon = e.Icon != null }),
         };
 
         public static void Serve(object o, CoreWebView2WebResourceRequestedEventArgs e)
@@ -63,7 +63,7 @@ namespace Wisp
 
         public static void Refresh()
         {
-            var tabs = MainWindow.Me.Tabs.Where(t => t.Internal && t.Core != null && !t.Core.IsSuspended).ToList(); if (tabs.Count == 0) return;
+            var tabs = MainWindow.Me.Tabs.Concat(MainWindow.Me.Spares).Where(t => t.Internal && t.Core != null && !t.Core.IsSuspended).ToList(); if (tabs.Count == 0) return;
             var json = Store.Json.Serialize(State());
             foreach (var t in tabs) try { t.Core.PostWebMessageAsJson(json); } catch { }
         }
@@ -74,7 +74,7 @@ namespace Wisp
             {
                 var m = Store.Json.Deserialize<Dictionary<string, object>>(json);
                 string S(string k) => m.TryGetValue(k, out var v) ? v as string : null;
-                var win = MainWindow.Me; var x = Extensions.Mine.FirstOrDefault(e => e.Id == S("id"));
+                var win = MainWindow.Me; var x = Extensions.All.FirstOrDefault(e => e.Id == S("id"));
                 switch (S("c"))
                 {
                     case "set": Store.Set(S("k"), m["v"]); break;
@@ -85,8 +85,6 @@ namespace Wisp
                     case "folder": { var d = new System.Windows.Forms.FolderBrowserDialog { Description = "Where should Wisp save files?" }; if (d.ShowDialog() == System.Windows.Forms.DialogResult.OK) Store.Set("folder", d.SelectedPath); break; }
                     case "import": Import(); break;
                     case "unmark": Store.RemoveMark(S("url")); break;
-                    case "allow": Store.Allow(S("host"), false); break;
-                    case "ublock": if (Extensions.Blocker != null) win.Open($"chrome-extension://{Extensions.Blocker.Id}/dashboard.html", true, t); break;
                     case "clear": if (Look.Ask(win, "Clear browsing data?", "This deletes your history, cookies and saved website files. You'll be signed out of websites. It can't be undone.", "Clear data")) { await Clear(true, true); } break;
                     case "history": { var q = (S("q") ?? "").ToLowerInvariant(); var hit = Store.History.Where(h => q == "" || h.title.ToLowerInvariant().Contains(q) || h.url.ToLowerInvariant().Contains(q)).Take(300); t.Core?.PostWebMessageAsJson(Store.Json.Serialize(new { history = hit })); break; }
                     case "forget": Store.Forget(S("url")); break;

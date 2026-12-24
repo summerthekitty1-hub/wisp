@@ -26,6 +26,7 @@ namespace Wisp
         public CoreWebView2 Core => View?.CoreWebView2;
         public bool Internal => Url.StartsWith("wisp:");
         public bool Active => MainWindow.Me.Current == this;
+        public bool Loaded; // the first page has finished opening
         public string Host => Uri.TryCreate(Url, UriKind.Absolute, out var u) && u.Scheme.StartsWith("http") ? u.Host : null;
         void Tell() => Changed?.Invoke(this);
 
@@ -38,7 +39,7 @@ namespace Wisp
             await v.EnsureCoreWebView2Async(Engine.Env);
             if (View != v) return;
             var c = v.CoreWebView2; var s = c.Settings;
-            if (!Engine.Started) { Engine.Started = true; Engine.Tune(); await Extensions.Start(); }
+            if (!Engine.Started) { Engine.Started = true; Engine.Tune(); LoadExtensions(); }
             v.ZoomFactor = double.Parse(Store.Str("zoom").TrimEnd('%')) / 100;
             s.IsSwipeNavigationEnabled = false; c.IsMuted = Muted;
             c.AddWebResourceRequestedFilter("wisp://*", CoreWebView2WebResourceContext.All);
@@ -59,6 +60,8 @@ namespace Wisp
             c.ProcessFailed += Failed;
             v.GotFocus += (o, e) => MainWindow.Me.CloseCards();
         }
+
+        static async void LoadExtensions() { try { await Extensions.Start(); } catch (Exception e) { App.Log(e); } }
 
         public async void Go(string url)
         {
@@ -83,7 +86,7 @@ namespace Wisp
 
         void Completed(object o, CoreWebView2NavigationCompletedEventArgs e)
         {
-            Loading = false;
+            Loading = false; Loaded = true;
             if (!e.IsSuccess && tryPlain && Url.StartsWith("https://") && (e.WebErrorStatus == CoreWebView2WebErrorStatus.CannotConnect || e.WebErrorStatus == CoreWebView2WebErrorStatus.ConnectionReset || e.WebErrorStatus == CoreWebView2WebErrorStatus.Timeout || e.WebErrorStatus == CoreWebView2WebErrorStatus.ConnectionAborted))
             { tryPlain = false; Go("http://" + Url.Substring(8)); return; }
             tryPlain = false;

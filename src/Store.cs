@@ -24,9 +24,9 @@ namespace Wisp
             ["open"] = "Start page", ["pins"] = true, ["clock"] = false, ["clock24"] = false,
             ["engine"] = "Google", ["suggest"] = false, ["fromHistory"] = true,
             ["sleep"] = true, ["sleepAfter"] = "15 minutes", ["sound"] = true, ["nextTo"] = false, ["switchTo"] = false, ["warn"] = true,
-            ["block"] = true, ["strength"] = "Optimal", ["cookies"] = true, ["popups"] = true,
+            ["popups"] = true,
             ["tracking"] = "Balanced", ["clear"] = false, ["clearCookies"] = false, ["passwords"] = false, ["autofill"] = false, ["camera"] = "Ask", ["location"] = "Block", ["notify"] = "Block",
-            ["memory"] = "Balanced", ["gpu"] = true, ["showMemory"] = false,
+            ["memory"] = "Balanced", ["gpu"] = true, ["ready"] = true, ["showMemory"] = false,
             ["folder"] = "", ["askSave"] = false, ["showDone"] = true,
         };
         static Dictionary<string, object> values = new Dictionary<string, object>();
@@ -39,7 +39,6 @@ namespace Wisp
 
         public static List<Mark> Marks = new List<Mark>();
         public static List<Visit> History = new List<Visit>();
-        public static List<string> Allowed = new List<string>();
         static readonly HashSet<string> dirty = new HashSet<string>();
         static DispatcherTimer saver;
 
@@ -48,10 +47,9 @@ namespace Wisp
             Directory.CreateDirectory(Data);
             values = Read<Dictionary<string, object>>("settings.json", Main) ?? values;
             Marks = Read<List<Mark>>("bookmarks.json", Main) ?? Marks;
-            Allowed = Read<List<string>>("allowed.json", Main) ?? Allowed;
             if (!Private) History = Read<List<Visit>>("history.json", Main) ?? History;
             saver = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
-            saver.Tick += (s, e) => Flush();
+            saver.Tick += (s, e) => Flush(true);
         }
 
         public static T Read<T>(string name, string dir = null) where T : class
@@ -61,26 +59,33 @@ namespace Wisp
             catch { try { File.Copy(p, p + ".broken", true); } catch { } return null; }
         }
 
-        public static void Write(string name, object value)
+        static volatile int version;
+        public static void Write(string name, object value, JavaScriptSerializer with = null)
         {
             if (Private) return;
             var p = Path.Combine(Data, name);
             try
             {
-                File.WriteAllText(p + ".new", Json.Serialize(value));
+                File.WriteAllText(p + ".new", (with ?? Json).Serialize(value));
                 if (File.Exists(p)) File.Replace(p + ".new", p, null); else File.Move(p + ".new", p);
             }
             catch { }
         }
 
         static void Later(string what) { dirty.Add(what); saver.Stop(); saver.Start(); }
-        public static void Flush()
+        static readonly object disk = new object();
+        public static void Flush(bool later = false)
         {
             saver.Stop();
             if (dirty.Remove("settings")) Write("settings.json", values);
             if (dirty.Remove("marks")) Write("bookmarks.json", Marks);
-            if (dirty.Remove("allowed")) Write("allowed.json", Allowed);
-            if (dirty.Remove("history")) Write("history.json", History);
+            if (dirty.Remove("history"))
+            {
+                // A long history takes a moment to write, so do it away from the window
+                var copy = History.Select(v => new Visit { title = v.title, url = v.url, time = v.time, count = v.count }).ToList(); var mine = ++version;
+                void Save() { lock (disk) if (mine == version) Write("history.json", copy, new JavaScriptSerializer { MaxJsonLength = int.MaxValue }); }
+                if (later) System.Threading.Tasks.Task.Run((Action)Save); else Save();
+            }
         }
 
         public static object Get(string key) => values.TryGetValue(key, out var v) && v != null && Defaults.TryGetValue(key, out var d) && v.GetType() == d.GetType() ? v : Defaults[key];
@@ -108,12 +113,6 @@ namespace Wisp
             Later("marks"); Changed?.Invoke("bookmarks");
         }
         public static void RemoveMark(string url) { Marks.RemoveAll(m => m.url == url); Later("marks"); Changed?.Invoke("bookmarks"); }
-
-        public static void Allow(string host, bool on)
-        {
-            Allowed.RemoveAll(h => h == host); if (on) Allowed.Add(host);
-            Later("allowed"); Changed?.Invoke("allowed");
-        }
 
         public static void Visited(string title, string url)
         {

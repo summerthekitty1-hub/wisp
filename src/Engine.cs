@@ -10,7 +10,6 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Microsoft.Web.WebView2.Core;
-using Microsoft.Web.WebView2.Wpf;
 
 namespace Wisp
 {
@@ -66,35 +65,26 @@ namespace Wisp
     class Ext
     {
                 public string Id, Name, About = "", Version = "", Folder, Popup, Options, Icon;
-        public bool Enabled, Pinned, IsBlocker;
+        public bool Enabled, Pinned;
     }
 
-    // uBlock Origin Lite and extensions added by the user
+    // Extensions added by the user
     static class Extensions
     {
         class Saved { public string folder { get; set; } public bool pinned { get; set; } }
         static Dictionary<string, Saved> saved = new Dictionary<string, Saved>();
         public static List<Ext> All = new List<Ext>();
-        public static IEnumerable<Ext> Mine => All.Where(e => !e.IsBlocker);
-        public static Ext Blocker => All.FirstOrDefault(e => e.IsBlocker);
         public static event Action Changed;
-        static string BlockerDir => Path.Combine(Store.AppDir, "ublock");
         static string Dir => Path.Combine(Store.Main, "Extensions");
         static readonly HttpClient web = new HttpClient { Timeout = TimeSpan.FromSeconds(90) };
 
         public static async Task Start()
         {
             saved = Store.Read<Dictionary<string, Saved>>("extensions.json") ?? saved;
+            // Early versions of Wisp came with uBlock built in. Take that copy out.
+            foreach (var old in saved.Where(s => s.Value.folder.EndsWith("\\ublock")).Select(s => s.Key).ToList()) { try { await (await Real(old)).RemoveAsync(); } catch { } saved.Remove(old); Save(); }
             await Refresh();
-            // A moved or reinstalled Wisp has a new folder, so look for the blocker that belongs to this one
-            if (Directory.Exists(BlockerDir) && Blocker == null)
-            {
-                var e = await Engine.Profile.AddBrowserExtensionAsync(BlockerDir);
-                foreach (var old in saved.Where(s => s.Value.folder.EndsWith("\\ublock")).Select(s => s.Key).ToList())
-                {
-                    var x = All.FirstOrDefault(a => a.Id == old); if (x != null) try { await (await Real(old)).RemoveAsync(); } catch { }
-                    saved.Remove(old);
-                }
+        }
                 saved[e.Id] = new Saved { folder = BlockerDir }; Save(); await Refresh();
             }
             if (Blocker != null && Blocker.Enabled != Store.On("block")) await Enable(Blocker, Store.On("block"));
@@ -115,7 +105,7 @@ namespace Wisp
         static Ext Describe(CoreWebView2BrowserExtension c, Saved s)
         {
             var m = Manifest(s.folder);
-            var x = new Ext { Enabled = c.IsEnabled, Id = c.Id, Folder = s.folder, Pinned = s.pinned, IsBlocker = s.folder.Equals(BlockerDir, StringComparison.OrdinalIgnoreCase), Name = Words(s.folder, m, Str(m, "name")) ?? c.Name, About = Words(s.folder, m, Str(m, "description")) ?? "", Version = Str(m, "version") };
+            var x = new Ext { Enabled = c.IsEnabled, Id = c.Id, Folder = s.folder, Pinned = s.pinned, Name = Words(s.folder, m, Str(m, "name")) ?? c.Name, About = Words(s.folder, m, Str(m, "description")) ?? "", Version = Str(m, "version") };
             var act = Map(m, "action") ?? Map(m, "browser_action") ?? Map(m, "page_action");
             x.Popup = act == null ? null : Str(act, "default_popup");
             x.Options = Str(m, "options_page") ?? (Map(m, "options_ui") is Dictionary<string, object> o ? Str(o, "page") : null);
@@ -288,7 +278,7 @@ if(self.document){T.create=(o,cb)=>{open(new URL((o&&o.url)||'about:blank',locat
         {
             if (Store.Private) return;
             var stamp = Path.Combine(Store.Data, "extensions-checked"); if (File.Exists(stamp) && DateTime.UtcNow - File.GetLastWriteTimeUtc(stamp) < TimeSpan.FromDays(1)) return;
-            foreach (var e in Mine.Where(x => x.Folder.StartsWith(Dir)).ToList())
+            foreach (var e in All.Where(x => x.Folder.StartsWith(Dir)).ToList())
                 try
                 {
                     var v = Engine.Env.BrowserVersionString.Split(' ')[0];
@@ -298,53 +288,6 @@ if(self.document){T.create=(o,cb)=>{open(new URL((o&&o.url)||'about:blank',locat
                 }
                 catch (Exception x) { App.Log(x); }
             try { File.WriteAllText(stamp, ""); } catch { }
-        }
-
-        // uBlock takes orders from its own pages, so a hidden one passes Wisp's settings on
-        static readonly System.Threading.SemaphoreSlim turn = new System.Threading.SemaphoreSlim(1);
-        public static async Task<string> Tell(params string[] messages)
-        {
-            var b = Blocker; if (b == null || !b.Enabled) return null;
-            await turn.WaitAsync();
-            var view = new WebView2 { Visibility = System.Windows.Visibility.Hidden, Width = 10, Height = 10, HorizontalAlignment = System.Windows.HorizontalAlignment.Left, VerticalAlignment = System.Windows.VerticalAlignment.Top };
-            try
-            {
-                MainWindow.Me.Views.Children.Add(view);
-                await view.EnsureCoreWebView2Async(Engine.Env);
-                var done = new TaskCompletionSource<bool>(); view.CoreWebView2.NavigationCompleted += (s, e) => done.TrySetResult(e.IsSuccess);
-                view.CoreWebView2.Navigate($"chrome-extension://{b.Id}/dashboard.html");
-                await Task.WhenAny(done.Task, Task.Delay(10000));
-                string last = null;
-                foreach (var m in messages)
-                {
-                    var call = view.CoreWebView2.CallDevToolsProtocolMethodAsync("Runtime.evaluate", Store.Json.Serialize(new { expression = m, awaitPromise = true, returnByValue = true }));
-                    if (await Task.WhenAny(call, Task.Delay(20000)) != call) return null;
-                    last = await call;
-                }
-                return last;
-            }
-            catch (Exception e) { App.Log(e); return null; }
-            finally { MainWindow.Me.Views.Children.Remove(view); view.Dispose(); turn.Release(); }
-        }
-
-        public static int Level => Store.Str("strength") == "Basic" ? 1 : Store.Str("strength") == "Complete" ? 3 : 2;
-        static string Msg(object o) => "chrome.runtime.sendMessage(" + Store.Json.Serialize(o) + ")";
-
-        public static async Task ApplyBlocker(bool force = false)
-        {
-            if (Blocker == null) return;
-            if (Blocker.Enabled != Store.On("block")) await Enable(Blocker, Store.On("block"));
-            if (!Store.On("block")) return;
-            // Only wake uBlock's page when something is different from last time
-            var want = Blocker.Id + "|" + Level + "|" + Store.On("cookies") + "|" + string.Join(",", Store.Allowed); var file = Path.Combine(Store.Data, "ublock-set");
-            if (!force && File.Exists(file) && File.ReadAllText(file) == want) return;
-            var none = new List<string>(Store.Allowed);
-            var steps = new List<string> { Msg(new { what = "setAutoReload", state = false }), Msg(new { what = "setDefaultFilteringMode", level = Level }),
-                "(async()=>{const d=await chrome.runtime.sendMessage({what:'getOptionsPageData'});const s=new Set(d.enabledRulesets);" + (Store.On("cookies") ? "s.add" : "s.delete") + "('annoyances-cookies');await chrome.runtime.sendMessage({what:'applyRulesets',enabledRulesets:[...s]});"
-                + "const m=await chrome.runtime.sendMessage({what:'getFilteringModeDetails'});const want=" + Store.Json.Serialize(none) + ";for(const h of m.none||[])if(h!=='all-urls'&&!want.includes(h))await chrome.runtime.sendMessage({what:'setFilteringMode',hostname:h,level:" + Level + "});"
-                + "for(const h of want)await chrome.runtime.sendMessage({what:'setFilteringMode',hostname:h,level:0});return 'ok'})()" };
-            var r = await Tell(steps.ToArray());
-            if (r != null && r.Contains("\"ok\"")) try { File.WriteAllText(file, want); } catch { }
         }
     }
 }

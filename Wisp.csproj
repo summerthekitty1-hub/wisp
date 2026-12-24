@@ -6,7 +6,7 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>Wisp</AssemblyName>
     <RootNamespace>Wisp</RootNamespace>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Product>Wisp</Product>
     <PlatformTarget>x64</PlatformTarget>
     <DebugType>none</DebugType>
@@ -27,5 +27,8 @@
     <Reference Include="System.IO.Compression.FileSystem" />
     <EmbeddedResource Include="pages\*.html" LogicalName="%(Filename)%(Extension)" />
     <Resource Include="wisp.ico" />
+    <Compile Remove="bench\**;old\**;ubol\**" />
+    <Compile Remove="src\SelfTest.cs" Condition="'$(Bench)'=='true'" />
+    <Compile Include="bench\Bench.cs" Condition="'$(Bench)'=='true'" />
   </ItemGroup>
 </Project>

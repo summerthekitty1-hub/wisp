@@ -23,7 +23,7 @@ namespace Wisp
         // Toolbar buttons for pinned extensions, plus one button for all of them
         void ExtensionButtons()
         {
-            pins.Children.Clear(); var mine = Extensions.Mine.ToList();
+            pins.Children.Clear(); var mine = Extensions.All.ToList();
             puzzle.Visibility = mine.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             foreach (var x in mine.Where(e => e.Pinned && e.Enabled && (e.Popup != null || e.Options != null))) { Button b = null; b = Look.Button(ExtFace(x, 18), x.Name, () => Press(x, b)); pins.Children.Add(b); }
             Update();
@@ -32,7 +32,7 @@ namespace Wisp
         void ExtensionsCard()
         {
             var s = new StackPanel();
-            foreach (var x in Extensions.Mine)
+            foreach (var x in Extensions.All)
             {
                 var g = new StackPanel { Orientation = Orientation.Horizontal }; g.Children.Add(ExtFace(x, 18)); var t = Look.Text(x.Name); t.MaxWidth = 230; t.Margin = new Thickness(12, 0, 0, 0); g.Children.Add(t);
                 var b = Look.Button(g, null, () => Do(() => Press(x, puzzle)), double.NaN, 40); System.Windows.Automation.AutomationProperties.SetName(b, x.Name); b.HorizontalContentAlignment = HorizontalAlignment.Left; b.Padding = new Thickness(10, 0, 10, 0); b.IsEnabled = x.Enabled; s.Children.Add(b);
