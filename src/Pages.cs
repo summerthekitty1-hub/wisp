@@ -21,7 +21,7 @@ namespace Wisp
 
         static object State() => new
         {
-            settings = Store.All(), dark = Look.Dark, isPrivate = Store.Private, version = Store.Version,
+            scripts = Scripts.All.Select(s => new { s.id, name = s.Name, about = s.About, version = s.Version, where = s.Where, s.on }), settings = Store.All(), dark = Look.Dark, isPrivate = Store.Private, version = Store.Version,
             marks = Store.Marks, browsers = Wisp.Import.Found.Select(b => new { b.id, b.name }), logins = Passwords.List.OrderBy(l => l.site.Substring(l.site.IndexOf('/') + 2)).Select(l => new { l.id, site = l.site.Substring(l.site.IndexOf('/') + 2), l.user }), downloads = Downloads.List.Select(d => d.Info()), folder = Store.Str("folder") != "" ? Store.Str("folder") : "Downloads",
             extensions = Extensions.All.Select(e => new { id = e.Id, name = e.Name, about = e.About, version = e.Version, on = e.Enabled, pinned = e.Pinned, options = e.Options != null, icon = e.Icon != null }),
         };
@@ -85,6 +85,11 @@ namespace Wisp
                     case "default": System.Diagnostics.Process.Start("ms-settings:defaultapps"); break;
                     case "folder": { var d = new System.Windows.Forms.FolderBrowserDialog { Description = "Where should Diglett save files?" }; if (d.ShowDialog() == System.Windows.Forms.DialogResult.OK) Store.Set("folder", d.SelectedPath); break; }
                     case "import": Import(); break;
+                    case "script-on": { var s = Scripts.All.FirstOrDefault(a => a.id == S("id")); if (s != null) await Scripts.Turn(s, (bool)m["v"]); break; }
+                    case "script-code": { var s = Scripts.All.FirstOrDefault(a => a.id == S("id")); if (s != null) t.Core?.PostWebMessageAsJson(Store.Json.Serialize(new { edit = new { s.id, code = s.Code } })); break; }
+                    case "script-remove": { var s = Scripts.All.FirstOrDefault(a => a.id == S("id")); if (s != null && Look.Ask(win, "Remove " + s.Name + "?", "The script and everything it saved are deleted. It can't be undone.", "Remove")) await Scripts.Remove(s); break; }
+                    case "script-save": try { var s = await Scripts.Put(S("id"), S("code"), null); t.Core?.PostWebMessageAsJson(Store.Json.Serialize(new { saved = s.id })); } catch (Exception e) { Look.Ask(win, "Couldn't save the script", e.Message, "OK", null); } break;
+                    case "script-file": { var d = new OpenFileDialog { Filter = "User scripts|*.js;*.txt", Title = "Choose a script", Multiselect = true }; if (d.ShowDialog() == true) foreach (var f in d.FileNames) try { await Scripts.Put(null, File.ReadAllText(f), null); } catch (Exception e) { Look.Ask(win, "Couldn't add " + Path.GetFileName(f), e.Message, "OK", null); } break; }
                     case "import-from": await ImportFrom(Wisp.Import.Found.FirstOrDefault(b => b.id == S("id"))); break;
                     case "pw-page": win.OpenOwn("passwords"); break;
                     case "pw-import": ImportPasswords(); break;

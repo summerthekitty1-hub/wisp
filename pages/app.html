@@ -52,6 +52,7 @@ select{height:38px;min-width:170px;padding:0 10px;border:0;border-radius:10px;ba
 .item .go div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.time{color:var(--muted);font-size:13px;width:66px;flex:none}
 .x{height:36px;padding:0 12px;color:var(--muted);flex:none}
 .barr{height:4px;border-radius:2px;background:var(--line);margin-top:8px;overflow:hidden}.barr i{display:block;height:100%;background:var(--accent)}
+#code{display:block;width:100%;height:calc(100vh - 170px);min-height:300px;padding:16px;border:0;border-radius:12px;background:var(--soft);color:inherit;font:13px/1.55 'Cascadia Mono',Consolas,monospace;tab-size:2;resize:vertical;white-space:pre}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -168,15 +169,35 @@ function passwords() {
     list.map(l => el('div', { class: 'item' }, face('https://' + l.site, l.site, 1), el('button', { class: 'go', onclick: () => send({ c: 'open', url: 'https://' + l.site }) }, el('div', {}, l.site), el('div', { class: 'note' }, l.user || 'No username')), el('button', { class: 'x', 'aria-label': 'Remove ' + l.user + ' on ' + l.site, onclick: () => send({ c: 'pw-remove', id: l.id }) }, 'Remove'))),
     !list.length && empty(S.logins.length ? 'No login matches that.' : 'Nothing imported yet. Export your passwords from Chrome, Edge or Firefox as a .csv file, then choose Import file.'));
 }
-const views = { passwords, start, settings, history: history_, bookmarks, downloads, extensions };
+// The script being written or changed right now
+let edit = null, oops = '';
+const blank = () => `// ==UserScript==\n// @name         My script\n// @version      1.0\n// @description  What it does\n// @match        https://example.com/*\n// @grant        none\n// ==/UserScript==\n\n`;
+function saveScript() {
+  oops = '';
+  try { new Function(edit.code); } catch (e) { if (!/await is only|Illegal return/.test(e.message)) oops = 'There’s a mistake in the code: ' + e.message; }
+  if (!/==UserScript==[^]*==\/UserScript==/.test(edit.code)) oops = 'The script needs a ==UserScript== block at the top.';
+  oops ? draw() : send({ c: 'script-save', id: edit.id, code: edit.code });
+}
+function scripts() {
+  document.title = 'Scripts';
+  if (S.isPrivate) return el('div', { class: 'wrap one' }, el('h1', {}, 'Scripts'), empty('Scripts stay off in private windows.'));
+  if (edit) return el('div', { class: 'wrap one', style: 'max-width:1000px' }, el('div', { class: 'head' }, el('h1', {}, edit.id ? 'Edit script' : 'New script'), el('div', { style: 'display:flex;gap:8px' }, el('button', { class: 'soft', onclick: () => { edit = null; oops = ''; draw(); } }, 'Cancel'), el('button', { class: 'soft', style: 'background:var(--accent);color:var(--on)', onclick: saveScript }, 'Save'))),
+    oops && el('p', { role: 'alert', style: 'margin:0 0 12px;font-weight:600' }, oops),
+    el('textarea', { id: 'code', 'aria-label': 'Script code', spellcheck: 'false', value: edit.code, oninput: e => edit.code = e.target.value, onkeydown: e => { if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); e.target.setRangeText('  ', e.target.selectionStart, e.target.selectionEnd, 'end'); edit.code = e.target.value; } else if (e.ctrlKey && e.key === 's') { e.preventDefault(); saveScript(); } } }));
+  return el('div', { class: 'wrap one' }, el('div', { class: 'head' }, el('h1', {}, 'Scripts'), el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, el('button', { class: 'soft', onclick: () => send({ c: 'script-file' }) }, 'Add from a file'), el('button', { class: 'soft', onclick: () => { edit = { id: null, code: blank() }; draw(); } }, 'New script'), el('button', { class: 'soft', style: 'background:var(--accent);color:var(--on)', onclick: () => send({ c: 'open', url: 'https://greasyfork.org/en/scripts' }) }, 'Find scripts'))),
+    el('p', { style: 'color:var(--muted);margin:0 0 12px;max-width:62ch' }, 'Scripts change how websites look and work, like in Tampermonkey. Open one on Greasy Fork and click Install, or write your own. Pages that are already open need a reload.'),
+    S.scripts.map(x => el('div', { class: 'row' }, el('div', { class: 't' }, x.name, el('div', { class: 'note' }, x.about), el('div', { class: 'note' }, 'Runs on ' + x.where + (x.version ? ', version ' + x.version : '')), el('div', { style: 'display:flex;margin:6px 0 0 -12px' }, el('button', { class: 'x', 'aria-label': 'Edit ' + x.name, onclick: () => send({ c: 'script-code', id: x.id }) }, 'Edit'), el('button', { class: 'x', 'aria-label': 'Remove ' + x.name, onclick: () => send({ c: 'script-remove', id: x.id }) }, 'Remove'))), on(x.on, v => send({ c: 'script-on', id: x.id, v }), x.name))),
+    !S.scripts.length && empty('You haven’t added any scripts yet.'));
+}
+const views = { scripts, passwords, start, settings, history: history_, bookmarks, downloads, extensions };
 function draw() {
   const a = ACC[S.settings.accent] || ACC.Teal, root = document.documentElement; root.dataset.theme = S.dark ? 'dark' : 'light'; root.style.setProperty('--accent', a[S.dark ? 2 : 0]); root.style.setProperty('--on', a[S.dark ? 3 : 1]);
   // Redrawing keeps the keyboard where it was
-  const f = document.activeElement, all = () => [...app.querySelectorAll('button,input,select')], at = f && f !== document.body ? all().indexOf(f) : -1, sel = f && f.id === 'q' ? [f.selectionStart, f.selectionEnd] : null;
+  const f = document.activeElement, all = () => [...app.querySelectorAll('button,input,select,textarea')], at = f && f !== document.body ? all().indexOf(f) : -1, sel = f && (f.id === 'q' || f.id === 'code') ? [f.selectionStart, f.selectionEnd] : null;
   app.replaceChildren((views[page] || (() => el('div', { class: 'wrap one' }, el('h1', {}, 'There’s no page here'))))());
   if (at >= 0) { const e = sel ? document.getElementById('q') : all()[at]; if (e) { e.focus({ preventScroll: true }); if (sel) e.setSelectionRange(...sel); } }
 }
-chrome.webview.addEventListener('message', e => { if (e.data.history) past = e.data.history; else { S = e.data; if (page === 'history') return send({ c: 'history', q }), draw(); } draw(); });
+chrome.webview.addEventListener('message', e => { if (e.data.edit) { edit = e.data.edit; oops = ''; } else if (e.data.saved) edit = null; else if (e.data.history) past = e.data.history; else { S = e.data; if (page === 'history') return send({ c: 'history', q }), draw(); } draw(); });
 if (page === 'start') setInterval(() => { if (S.settings.clock && !document.hidden) { const c = document.getElementById('clock'), n = start().querySelector('#clock'); if (c && n) c.textContent = n.textContent; } }, 5000);
 addEventListener('hashchange', () => { tab = decodeURIComponent(location.hash.slice(1)) || tab; q = ''; draw(); });
 draw();

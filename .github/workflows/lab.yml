@@ -12,7 +12,7 @@ jobs:
       - shell: pwsh
         run: |
           dotnet build Diglett.csproj -c Release -p:SelfTest=true -p:Bench=true -o bnew -v q; if ($LASTEXITCODE) { exit 1 }
-          New-Item -ItemType Directory pics -Force | Out-Null; $env:WISP_MODE = 'ext'; $env:WISP_LIST = 'switch'; $env:WISP_TEST = "$pwd\pics\log.txt"
+          New-Item -ItemType Directory pics -Force | Out-Null; $env:WISP_MODE = 'ext'; $env:WISP_LIST = 'scripts'; $env:WISP_TEST = "$pwd\pics\log.txt"
           $p = Start-Process bnew/Diglett.exe -PassThru; if (-not $p.WaitForExit(900000)) { 'TIMED OUT' | Add-Content pics/log.txt; Stop-Process -Name Diglett -Force }
           Copy-Item "$env:TEMP\wisp-selftest\errors.txt" pics/errors.txt -ErrorAction Ignore
           "=== tabs"; Get-Content pics/log.txt; Get-Content pics/errors.txt -ErrorAction Ignore

@@ -61,6 +61,9 @@ namespace Wisp
             c.WebResourceRequested += Pages.Serve;
             c.WebMessageReceived += (o, e) => { if (e.Source.StartsWith("diglett://")) Pages.Message(this, e.WebMessageAsJson); };
             if (Store.On("early")) _ = c.AddScriptToExecuteOnDocumentCreatedAsync(Early);
+            c.WebMessageReceived += (o, e) => { if (!e.Source.StartsWith("diglett:")) Scripts.Got(this, e.Source, e, c.PostWebMessageAsJson); };
+            c.FrameCreated += (o, e) => { var f = e.Frame; try { f.WebMessageReceived += (a, b) => Scripts.Got(this, b.Source, b, j => { if (f.IsDestroyed() == 0) f.PostWebMessageAsJson(j); }); } catch (Exception x) { App.Log(x); } };
+            await Scripts.Attach(c); if (View != v) return;
             c.BasicAuthenticationRequested += (o, e) => { if (guess != null) e.Cancel = true; };
             c.LaunchingExternalUriScheme += (o, e) => { if (guess != null) e.Cancel = true; };
             c.DOMContentLoaded += Drawn;
@@ -152,6 +155,7 @@ namespace Wisp
         {
             try
             {
+                if (Scripts.IsLink(url)) { Scripts.Install(url); return; }
                 wanted = null; var had = guess; guess = null; if (url != Url) Uncover();
                 if (had != null && had == url && Core != null && (!guessDone || guessOk)) { Adopt(url); return; }
                 if (had != null && Core != null) { stale = true; unsaid = !had.EndsWith("/generate_204"); Core.IsMuted = Muted; var v = View; _ = MainWindow.Me.Dispatcher.InvokeAsync(async () => { await Task.Delay(5000); if (View == v) Said(); }); }
@@ -169,7 +173,8 @@ namespace Wisp
 
         void Starting(object o, CoreWebView2NavigationStartingEventArgs e)
         {
-            nav = e.NavigationId; if (guess != null) { if (!e.Uri.StartsWith("http")) e.Cancel = true; return; }
+            if (guess == null && Scripts.IsLink(e.Uri)) { e.Cancel = true; Scripts.Install(e.Uri); return; }
+            Scripts.Commands.GetOrCreateValue(this).Clear(); nav = e.NavigationId; if (guess != null) { if (!e.Uri.StartsWith("http")) e.Cancel = true; return; }
             // Websites can't open Diglett's own pages
             if (e.Uri.StartsWith("diglett:") && !ours && !Internal && e.NavigationKind != CoreWebView2NavigationKind.BackOrForward) { e.Cancel = true; return; }
             ours = false; Loading = true; if (e.NavigationKind != CoreWebView2NavigationKind.Reload) talking = false; Tell();
@@ -189,7 +194,7 @@ namespace Wisp
 
         async void NewWindow(object o, CoreWebView2NewWindowRequestedEventArgs e)
         {
-            e.Handled = true; if (guess != null) return;
+            e.Handled = true; if (guess != null) return; if (Scripts.IsLink(e.Uri)) { Scripts.Install(e.Uri); return; }
             if (!e.IsUserInitiated && Store.On("popups")) return;
             var wait = e.GetDeferral();
             try

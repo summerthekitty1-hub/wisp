@@ -52,7 +52,7 @@ namespace Wisp
 
         public MainWindow(string[] links)
         {
-            Me = this; startLinks = links; engine = Engine.Start(); if (!Store.Private) Extensions.Preload();
+            Me = this; startLinks = links; engine = Engine.Start(); if (!Store.Private) { Extensions.Preload(); Scripts.Load(); }
             Title = "Diglett"; FontFamily = App.Font; FontSize = 14; MinWidth = 480; MinHeight = 320; UseLayoutRounding = true;
             Icon = BitmapFrame.Create(new Uri("pack://application:,,,/Diglett;component/diglett.ico"));
             this.Res(BackgroundProperty, "Bar").Res(ForegroundProperty, "Ink");
@@ -150,7 +150,7 @@ namespace Wisp
 #if SELFTEST
             if (Environment.GetEnvironmentVariable("WISP_TEST") is string to && !Store.Private) _ = Check(to);
 #endif
-            await Task.Delay(20000); await Extensions.CheckUpdates();
+            await Task.Delay(20000); await Extensions.CheckUpdates(); await Scripts.CheckUpdates();
         }
         public void OpenLinks(string[] links)
         {
@@ -587,11 +587,13 @@ namespace Wisp
         void MenuCard()
         {
             var s = new StackPanel();
+            if (Current != null && Scripts.Commands.TryGetValue(Current, out var cmds)) foreach (var c in cmds.Take(12).ToList()) s.Children.Add(Look.Row(c.Name, c.By.Name.Length > 22 ? c.By.Name.Substring(0, 21) + "\u2026" : c.By.Name, () => Do(c.Run)));
             s.Children.Add(Look.Row("New private window", "Ctrl+Shift+N", () => Do(NewPrivate)));
             s.Children.Add(Look.Row("Bookmarks", "Ctrl+Shift+O", () => Do(() => OpenOwn("bookmarks"))));
             s.Children.Add(Look.Row("History", "Ctrl+H", () => Do(() => OpenOwn("history"))));
             s.Children.Add(Look.Row("Downloads", "Ctrl+J", () => Do(() => OpenOwn("downloads"))));
             s.Children.Add(Look.Row("Extensions", "", () => Do(() => OpenOwn("extensions"))));
+            if (!Store.Private) s.Children.Add(Look.Row("Scripts", "", () => Do(() => OpenOwn("scripts"))));
             s.Children.Add(Look.Row("Print", "Ctrl+P", () => Do(() => Current?.Core?.ShowPrintUI())));
             s.Children.Add(Look.Row("Settings", "Ctrl+,", () => Do(() => OpenOwn("settings"))));
             if (Store.On("showMemory")) { var m = Look.Row("Memory in use", (Engine.Memory() / 1048576).ToString("N0", CultureInfo.CurrentCulture) + " MB", () => { }); m.IsHitTestVisible = false; s.Children.Add(m); }
@@ -625,6 +627,13 @@ namespace Wisp
 
         // ---------- downloads ----------
         public void DownloadsChanged() { download.Visibility = Downloads.List.Count > 0 ? Visibility.Visible : Visibility.Collapsed; download.SetResourceReference(ForegroundProperty, Downloads.Busy ? "Accent" : "Ink"); }
+        // A short message from a script
+        public void Note(string title, string text)
+        {
+            if (!IsActive || full) return; if (text.Length > 300) text = text.Substring(0, 300);
+            var s = new StackPanel(); var n = Look.Text(title, 14, "Ink", FontWeights.SemiBold); n.Margin = new Thickness(12, 8, 12, 2); s.Children.Add(n); var t = Look.Text(text, 13, "Muted"); t.TextWrapping = TextWrapping.Wrap; t.Margin = new Thickness(12, 0, 12, 8); s.Children.Add(t);
+            shutFor = null; var p = Pop(menu, s, 300); if (p == null) return; p.StaysOpen = true; var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) }; timer.Tick += (o, e) => { timer.Stop(); p.IsOpen = false; }; timer.Start();
+        }
         public void Finished(Download d)
         {
             if (!IsActive || full) return;

@@ -54,7 +54,7 @@ namespace Wisp
             var win = new MainWindow(links);
             if (!Store.Private) { Listen(win); Task.Run(() => Clean(temp)); }
             app.Run(win);
-            Store.Flush();
+            Store.Flush(); Scripts.Flush();
             if (Store.Private) Wipe(Store.Data);
             GC.KeepAlive(one);
         }

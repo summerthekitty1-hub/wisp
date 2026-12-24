@@ -65,6 +65,7 @@ namespace Wisp
             try
             {
                 addExt.IsEnabled = false; if (id == null && folder == null) return;
+                if (id == "dhdgffkkebhmkfjojejmpbldmpobfkfo" && Look.Ask(this, "Diglett can run scripts by itself", "Tampermonkey can't run scripts here, but Diglett has its own script manager that does the same job. You can add scripts from Greasy Fork or paste your own.", "Open Scripts", "Add Tampermonkey anyway")) { OpenOwn("scripts"); return; }
                 got = id != null ? await Extensions.Fetch(id) : Extensions.Read(folder);
                 if (!Look.Ask(this, "Add " + got.Item2 + "?", got.Item3, "Add extension")) { Extensions.Drop(got.Item1); return; }
                 await Extensions.Add(got.Item1, id); Update();
