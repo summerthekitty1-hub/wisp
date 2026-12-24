@@ -73,20 +73,20 @@ namespace Wisp
 
         // Hands memory nobody is using back to Windows without pausing anything: once for each tab after it goes to the background, and once for
         // everything after another program has been in front for a while. Whatever is needed again comes back by itself.
-        public static bool Rested;
+        public static bool Rested; static DateTime rested;
         public static async Task Rest(double away)
         {
             try
             {
-                var win = MainWindow.Me; var all = away > 12 && !Rested && win.Current?.Lively != true; if (Env == null || Live() == null) { if (all) { Rested = true; Native.Pack(Process.GetCurrentProcess().Id); } return; }
+                var win = MainWindow.Me; var all = away > 4 && (!Rested || (DateTime.UtcNow - rested).TotalSeconds > 30 && Memory() > Goal) && win.Current?.Lively != true; if (Env == null || Live() == null) { if (all) { Rested = true; Native.Pack(Process.GetCurrentProcess().Id); } return; }
                 bool Quiet(Tab t) => t.Core != null && !t.Loading && !t.InUse && (t != win.Current ? (DateTime.UtcNow - t.Left).TotalSeconds > 8 : all);
                 var fresh = win.Tabs.Where(t => Quiet(t) && !t.Settled).ToList(); if (fresh.Count == 0 && !all) return;
                 var quiet = new HashSet<uint>(win.Tabs.Where(Quiet).Select(t => t.Core.FrameId)); var some = new HashSet<uint>(fresh.Select(t => t.Core.FrameId)); foreach (var t in fresh) if (t != win.Current) t.Settled = true;
-                var list = await Env.GetProcessExtendedInfosAsync(); if (all) { if (win.IsActive) return; Rested = true; }
+                var list = await Env.GetProcessExtendedInfosAsync(); if (all) { if (win.IsActive) return; Rested = true; rested = DateTime.UtcNow; }
                 foreach (var p in list)
                 {
                     var tops = p.AssociatedFrameInfos.Select(f => { while (f.ParentFrameInfo != null) f = f.ParentFrameInfo; return f.FrameId; }).ToList();
-                    if (p.ProcessInfo.Kind == CoreWebView2ProcessKind.Renderer ? tops.Count > 0 && tops.All(quiet.Contains) && (all || tops.Any(some.Contains)) : all && !win.Tabs.Any(t => t.Lively)) Native.Pack(p.ProcessInfo.ProcessId);
+                    if (p.ProcessInfo.Kind == CoreWebView2ProcessKind.Renderer ? tops.All(quiet.Contains) && (all || tops.Any(some.Contains)) : all && !win.Tabs.Any(t => t.Lively)) Native.Pack(p.ProcessInfo.ProcessId);
                 }
                 if (all && !win.Tabs.Any(t => t.Lively)) Native.Pack(Process.GetCurrentProcess().Id);
             }
@@ -99,7 +99,7 @@ namespace Wisp
         {
             try
             {
-                var win = MainWindow.Me; var now = win.Current; if (!win.IsActive || Native.IdleSeconds() < 4 || (DateTime.UtcNow - calmed).TotalSeconds < 30 || now != null && (now.Loading || now.View != null && !now.Fresh && now.Opened != DateTime.MaxValue && (DateTime.UtcNow - now.Opened).TotalSeconds < 8) || Memory() < Goal) return;
+                var win = MainWindow.Me; var now = win.Current; if (!win.IsActive || Native.IdleSeconds() < 2 || (DateTime.UtcNow - calmed).TotalSeconds < (now != null && now.Opened != DateTime.MaxValue && now.Opened > calmed ? 4 : 30) || now != null && (now.Loading || now.View != null && !now.Fresh && now.Opened != DateTime.MaxValue && (DateTime.UtcNow - now.Opened).TotalSeconds < 3) || Memory() < Goal) return;
                 calmed = DateTime.UtcNow; Calms++; if (Env == null || Live() == null) { Native.Pack(Process.GetCurrentProcess().Id); return; }
                 if (now != null) await now.Watch(); var playing = win.Tabs.Any(t => t.Lively); var list = await Env.GetProcessExtendedInfosAsync(); if (Native.IdleSeconds() < 1) return;
                 foreach (var p in list)
@@ -111,6 +111,17 @@ namespace Wisp
                 if (Own) Native.Pack(Process.GetCurrentProcess().Id);
             }
             catch (Exception e) { App.Log(e); }
+        }
+
+        // An engine that has just started for an empty tab holds on to a lot it only needed for starting
+        public static bool Quick = true;
+        public static async void Settle(Tab t)
+        {
+            foreach (var wait in new[] { 700, 2500, 5000 })
+            {
+                await Task.Delay(wait); if (!Quick || t.Core == null || !t.Fresh || t.Guessing || MainWindow.Me.Tabs.Any(x => x.Lively || x.Loading && x != t)) return;
+                try { if (Memory() < Goal) continue; foreach (var p in Env.GetProcessInfos()) Native.Pack(p.ProcessId); Native.Pack(Process.GetCurrentProcess().Id); } catch (Exception e) { App.Log(e); }
+            }
         }
 
         // Memory used by Diglett and all of its web processes, counted the way Task Manager does

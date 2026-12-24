@@ -38,6 +38,7 @@ namespace Wisp
 
         // Sound that stopped a moment ago may only be a quiet part of a call or a stream, and a page that uses the microphone is in one
         public bool Settled; public DateTime Heard; bool talking, watching;
+        public bool Guessing => guess != null || wanted != null;
         public bool InUse => Playing || talking || (DateTime.UtcNow - Heard).TotalMinutes < 10;
         public bool Lively => Playing || talking || Active && watching;
         // Videos without sound count too
@@ -54,7 +55,7 @@ namespace Wisp
             if (View != v) return;
             var c = v.CoreWebView2; var s = c.Settings;
             // The web engine quits when the last website closes, so set it up again each time
-            Engine.Tune(); if (!Engine.Started) { Engine.Started = true; LoadExtensions(); }
+            if (Fresh) Engine.Settle(this); Engine.Tune(); if (!Engine.Started) { Engine.Started = true; LoadExtensions(); }
             v.ZoomFactor = double.Parse(Store.Str("zoom").TrimEnd('%')) / 100;
             s.IsSwipeNavigationEnabled = false; c.IsMuted = Muted;
             c.AddWebResourceRequestedFilter("diglett://*", CoreWebView2WebResourceContext.All);

@@ -39,6 +39,7 @@ namespace Wisp
         readonly Button back, forward, reload, home, star, key, menu, download, puzzle, addExt, min, max, shut;
         readonly StackPanel left = new StackPanel { Orientation = Orientation.Horizontal }, right = new StackPanel { Orientation = Orientation.Horizontal }, pins = new StackPanel { Orientation = Orientation.Horizontal }, captions = new StackPanel { Orientation = Orientation.Horizontal };
         readonly Border addressBox = new Border { CornerRadius = new CornerRadius(10), Height = 36 };
+        readonly DispatcherTimer settler = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) }; bool settling;
         readonly DispatcherTimer sleeper = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
         readonly string[] startLinks;
         readonly List<Popup> cards = new List<Popup>();
@@ -99,6 +100,7 @@ namespace Wisp
             Store.Changed += SettingChanged; Extensions.Changed += () => { ExtensionButtons(); Pages.Refresh(); };
             SystemEvents.UserPreferenceChanged += Theme;
             sleeper.Tick += async (s, e) => await SleepOld(); sleeper.Start();
+            settler.Tick += async (s, e) => { if (settling) return; settling = true; await Engine.Calm(); await Engine.Rest(IsActive ? 0 : (DateTime.UtcNow - away).TotalSeconds); settling = false; }; settler.Start();
             StateChanged += (s, e) => Maximized(); SizeChanged += (s, e) => Edges(); PreviewKeyDown += Keys; ComponentDispatcher.ThreadPreprocessMessage += RawKeys; Loaded += async (s, e) => await Begin(); Closing += Leaving;
             Deactivated += (s, e) => { away = DateTime.UtcNow; Engine.Rested = false; CloseCards(); Play.Balance(); }; Activated += (s, e) => { WarmSoon(); Play.Balance(); };
         }
@@ -219,7 +221,6 @@ namespace Wisp
             if (Current?.Fresh == true && Current.Core != null && address.Text == "" && startPage.Typed == "" && ((DateTime.UtcNow - warmed).TotalSeconds > 60 || Current.Unwanted)) Current.Unload();
             var others = Tabs.Where(x => x != Current && x.View != null).OrderBy(x => x.Left).ToList();
             if (!IsActive) Play.Balance();
-            await Engine.Calm(); await Engine.Rest(IsActive ? 0 : (DateTime.UtcNow - away).TotalSeconds);
             // During a game, tabs nobody sees or hears are paused, and the page in view is left completely alone
             if (!IsActive && Store.On("game") && Play.Game()) { foreach (var t in others) if (!t.Asleep && !t.Loading && (DateTime.UtcNow - t.Left).TotalSeconds > 30) await t.Sleep(false); await Engine.Pack(); return; }
             if (Store.On("sleep"))
@@ -437,7 +438,7 @@ namespace Wisp
             }
             Stop();
         }
-        void Stop() { sleeper.Stop(); foreach (var t in Tabs) t.Unload(); }
+        void Stop() { sleeper.Stop(); settler.Stop(); foreach (var t in Tabs) t.Unload(); }
 
         // ---------- address bar ----------
         static readonly Dictionary<string, string[]> Engines = new Dictionary<string, string[]>
