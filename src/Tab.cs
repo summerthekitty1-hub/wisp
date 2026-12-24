@@ -43,7 +43,7 @@ namespace Wisp
             Fresh = Url.StartsWith(Pages.Start); await MainWindow.Me.Engined;
             var v = new WebView2 { DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, Look.PageColor.R, Look.PageColor.G, Look.PageColor.B), Visibility = Visibility.Hidden };
             View = v; Place(); MainWindow.Me.Views.Children.Add(v);
-            await v.EnsureCoreWebView2Async(Engine.Env);
+            try { await v.EnsureCoreWebView2Async(Engine.Env); } catch when (View != v) { return; } // closed before it was ready
             if (View != v) return;
             var c = v.CoreWebView2; var s = c.Settings;
             // The web engine quits when the last website closes, so set it up again each time
