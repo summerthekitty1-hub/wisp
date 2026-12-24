@@ -81,7 +81,7 @@ namespace Wisp
 
             address.SetResourceReference(StyleProperty, "Plain"); AutomationProperties.SetName(address, "Search or type an address");
             hint.IsHitTestVisible = false; hint.Margin = new Thickness(3, 0, 0, 0);
-            address.TextChanged += (s, e) => { hint.Visibility = address.Text == "" ? Visibility.Visible : Visibility.Collapsed; if (typing) { var k = Match(); Suggest(k); if (address.Text != "") Warm(); if (k != null) Finish(k); if (address.Text.Trim().Length > 2 && address.Text.IndexOf('.') < 0 && address.Text.IndexOf(':') < 0) Current?.Greet(Finder[0]); } };
+            address.TextChanged += (s, e) => { hint.Visibility = address.Text == "" ? Visibility.Visible : Visibility.Collapsed; if (typing) { Lap(null); var k = Match(); Lap("match"); Suggest(k); Lap("suggest"); if (address.Text != "") Warm(); Lap("warm"); if (k != null) Finish(k); Lap("finish"); if (address.Text.Trim().Length > 2 && address.Text.IndexOf('.') < 0 && address.Text.IndexOf(':') < 0) Current?.Greet(Finder[0]); } };
             address.PreviewMouseLeftButtonDown += (s, e) => { if (!address.IsKeyboardFocusWithin) { address.Focus(); e.Handled = true; } };
             address.GotKeyboardFocus += (s, e) => { CloseCards(); if (Current != null) address.Text = Shown(Current.Url, true); address.SelectAll(); typing = true; was = ""; };
             address.LostKeyboardFocus += (s, e) => { typing = false; HideTips(); ShowAddress(); };
@@ -468,6 +468,7 @@ namespace Wisp
         void Reload() { if (Current?.Core == null) return; if (Current.Loading) Current.Core.Stop(); else Current.Core.Reload(); }
         void Star() { if (Current != null && !Current.Internal) { Store.ToggleMark(Current.Title, Current.Url); } }
 
+        public static string Laps = ""; static readonly System.Diagnostics.Stopwatch lap = new System.Diagnostics.Stopwatch(); public static void Lap(string n) { if (n != null && lap.ElapsedMilliseconds > 1) Laps += " " + n + lap.ElapsedMilliseconds; lap.Restart(); }
         Popup tips; readonly StackPanel tipList = new StackPanel(); List<string> tipUrls = new List<string>(); int tipAt = -1, asked; string typed;
         static readonly HttpClient web = new HttpClient { Timeout = TimeSpan.FromSeconds(4) };
         // Finishes the address of a site you've been to, and starts opening it if you go there often
@@ -518,7 +519,7 @@ namespace Wisp
             if (tips == null) { tips = Look.Card(addressBox, tipList, 500, false); tips.StaysOpen = true; tips.PopupAnimation = PopupAnimation.None; }
             ((Border)tips.Child).Width = Math.Max(360, addressBox.ActualWidth);
             tips.CustomPopupPlacementCallback = (pop, tgt, off) => new[] { new CustomPopupPlacement(new Point((tgt.Width - pop.Width) / 2, tgt.Height), PopupPrimaryAxis.Horizontal) };
-            tips.IsOpen = true;
+            Lap("rows"); tips.IsOpen = true; Lap("open");
         }
         void HideTips() { asked++; if (tips != null) tips.IsOpen = false; }
         void AddressKey(object s, KeyEventArgs e)

@@ -92,7 +92,7 @@ namespace Wisp
         {
             if (!OnStart || Store.Private || !Store.On("early") || !url.StartsWith("https://") || guess == url) return;
             wanted = url;
-            try { await Ready(); if (wanted != url || !Fresh || !OnStart || Core == null || guess == url) return; guess = url; Guessed = DateTime.UtcNow; guessDone = guessOk = false; Place(); Core.IsMuted = true; Core.Navigate(url); }
+            try { await Ready(); if (wanted != url || !Fresh || !OnStart || Core == null || guess == url) return; guess = url; Guessed = DateTime.UtcNow; guessDone = guessOk = false; MainWindow.Lap(null); Place(); MainWindow.Lap("place"); Core.IsMuted = true; MainWindow.Lap("mute"); Core.Navigate(url); MainWindow.Lap("navigate"); }
             catch (Exception e) { guess = null; App.Log(e); }
         }
         // Got ready for nothing: the mouse moved on or the address was cleared
