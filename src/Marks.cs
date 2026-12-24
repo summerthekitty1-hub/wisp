@@ -26,6 +26,7 @@ namespace Wisp
                 var hint = Look.Text("Bookmarks show up here. Click the star on a page to add it.", 13, "Muted"); hint.Margin = new Thickness(8, 0, 6, 0); DockPanel.SetDock(hint, Dock.Left); all.Children.Add(hint);
                 var b = Look.Button(Look.Text("Import from another browser", 13, "Accent"), null, () => OpenOwn("bookmarks"), double.NaN, 30); b.Padding = new Thickness(8, 0, 8, 0); b.HorizontalAlignment = HorizontalAlignment.Left; all.Children.Add(b); markRow.Child = all; return;
             }
+            if (!iconsAsked) { iconsAsked = true; MarkIcons(); }
             barMore = Look.Button(Look.Icon(More, 16), "More bookmarks", () => MarksCard(barMore, null, barWhat.Where((w, i) => barItems[i].Visibility != Visibility.Visible).ToList(), true), 34, 30); DockPanel.SetDock(barMore, Dock.Right); all.Children.Add(barMore);
             barRow = new StackPanel { Orientation = Orientation.Horizontal, ClipToBounds = true };
             foreach (var what in Inside(null).Take(80))
@@ -66,10 +67,11 @@ namespace Wisp
         }
 
         // Bookmarks without a proper icon get one straight from their site: once, a few at a time, right after the window has opened
-        bool redraw;
+        bool redraw; static bool iconsAsked;
+        public static void NewMarks() { iconsAsked = false; }
         public async void MarkIcons()
         {
-            await Task.Delay(1200); if (Store.Private || !Store.On("marks")) return; var got = 0;
+            await Task.Delay(600); if (Store.Private || !Store.On("marks")) return; var got = 0;
             var hosts = Store.Marks.OrderBy(m => m.folder != null).Where(m => m.url.StartsWith("http")).Select(m => new { m.url, host = Uri.TryCreate(m.url, UriKind.Absolute, out var u) ? u.Host : null }).Where(x => x.host != null).GroupBy(x => x.host).Select(g => g.First()).Where(x => Pages.Doubtful(x.host)).Take(150).ToList();
             var next = 0; async Task Work() { while (next < hosts.Count) { var x = hosts[next++]; if (await StartPage.FetchOne(x.host, x.url)) { got++; if (!redraw) { redraw = true; await Task.Delay(250); redraw = false; MarksBar(); } } } }
             await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => Work()));
