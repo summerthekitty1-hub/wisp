@@ -24,9 +24,9 @@ namespace Wisp
         Task making;
         bool ours, tryPlain;
         // A page Wisp thinks is next. It opens out of sight in an empty tab and is shown if it turns out to be right.
-        string guess, wanted; bool guessDone, guessOk, stale; ulong nav;
+        string guess, wanted; bool guessDone, guessOk, guessDrawn, stale; ulong nav;
         // A picture of the page from before it was let go of. It shows while the page loads again.
-        byte[] shot; int scroll; bool again; Image still; DateTime shown;
+        byte[] shot; int scroll; bool again, leaving; Image still; DateTime shown;
 
         public CoreWebView2 Core => View?.CoreWebView2;
         public bool Internal => Url.StartsWith("wisp:");
@@ -82,7 +82,7 @@ namespace Wisp
         {
             if (!OnStart || Store.Private || !Store.On("early") || !url.StartsWith("https://") || guess == url) return;
             wanted = url;
-            try { await Ready(); if (wanted != url || !Fresh || !OnStart || Core == null || guess == url) return; guess = url; guessDone = guessOk = false; Core.IsMuted = true; Core.Navigate(url); }
+            try { await Ready(); if (wanted != url || !Fresh || !OnStart || Core == null || guess == url) return; guess = url; guessDone = guessOk = guessDrawn = false; Place(); Core.IsMuted = true; Core.Navigate(url); }
             catch (Exception e) { guess = null; App.Log(e); }
         }
         // The guess was right: the page is already open or on its way
@@ -96,10 +96,12 @@ namespace Wisp
         const string Early = @"if(top===self&&location.protocol==='https:'){let t;const seen=new Set;addEventListener('pointerover',e=>{clearTimeout(t);const a=e.pointerType==='mouse'&&e.target.closest&&e.target.closest('a[href]');if(!a)return;t=setTimeout(()=>{try{const u=new URL(a.href),p=u.pathname;if(!a.matches(':hover')||u.origin!==location.origin||u.search||p===location.pathname||seen.has(p)||seen.size>39||a.hasAttribute('download')||/log-?_?(out|off)|sign-?_?(out|off)|delete|remove|unsub|cart|basket|checkout|confirm|vote|\/api\/|\.(?!html?$)[a-z0-9]{2,5}$/i.test(p))return;seen.add(p);const l=document.createElement('link');l.rel='prefetch';l.as='document';l.href=u.href;document.head.append(l)}catch{}},70)},{passive:true,capture:true})}";
 
         // A page that is loading again keeps out of sight behind its picture until it has something to show
+        bool wasFront;
         void Place()
         {
-            if (View == null) return; var side = still != null ? new Thickness(-20000, 0, 20000, 0) : new Thickness(); if (View.Margin != side) View.Margin = side;
-            var v = Active && !Fresh ? Visibility.Visible : Visibility.Hidden; if (v == Visibility.Visible && View.Visibility != v) shown = DateTime.UtcNow; View.Visibility = v;
+            // A guessed page is drawn off to the side too, so it can appear at once
+            if (View == null) return; bool front = Active && !Fresh, aside = still != null || !front && (leaving || Fresh && guess != null && guessDrawn); var side = aside ? new Thickness(-20000, 0, 20000, 0) : new Thickness(); if (View.Margin != side) View.Margin = side;
+            var v = front || aside ? Visibility.Visible : Visibility.Hidden; if (front && !wasFront) shown = DateTime.UtcNow; wasFront = front; if (View.Visibility != v) View.Visibility = v;
         }
         void Cover()
         {
@@ -115,25 +117,22 @@ namespace Wisp
         void Uncover() { again = false; if (still == null) return; MainWindow.Me.Views.Children.Remove(still); still = null; Place(); }
         async void Drawn(object o, CoreWebView2DOMContentLoadedEventArgs e)
         {
+            if (guess != null) { if (e.NavigationId == nav) { guessDrawn = true; Place(); } return; }
             if (!again || Core == null) return; var c = Core;
             try
             {
-                if (scroll > 0) _ = c.ExecuteScriptAsync("(y=>{let go=1;for(const n of['wheel','keydown','pointerdown'])addEventListener(n,()=>go=0,{once:true,passive:true,capture:true});const t=Date.now();(function f(){if(!go)return;scrollTo({top:y,behavior:'instant'});if(Math.abs(scrollY-y)>4&&Date.now()-t<3000)setTimeout(f,60)})()})(" + scroll + ")");
+                if (scroll > 0) _ = c.ExecuteScriptAsync("(y=>{let go=1;for(const n of['wheel','keydown','pointerdown'])addEventListener(n,()=>go=0,{once:true,passive:true,capture:true});const t=Date.now();(function f(){if(!go)return;if(Math.abs(scrollY-y)>4)scrollTo({top:y,behavior:'instant'});if(Date.now()-t<3000)setTimeout(f,60)})()})(" + scroll + ")");
                 if (still != null) await Task.WhenAny(c.ExecuteScriptAsync("1"), Task.Delay(400)); await Task.Delay(still != null ? 180 : 0);
             }
             catch { }
             if (Core == c) Uncover();
         }
-        void Picture()
+        // Takes the picture out of sight after the next tab is already showing
+        async void Picture()
         {
-            if (Host == null || Loading || still != null || View?.IsVisible != true || Store.Str("limit") == "No limit" || (DateTime.UtcNow - shown).TotalSeconds < 2 || !MainWindow.Me.IsActive || MainWindow.Me.WindowState == WindowState.Minimized) return;
-            try
-            {
-                Point a = View.PointToScreen(new Point()), z = View.PointToScreen(new Point(View.ActualWidth, View.ActualHeight)); int w = (int)(z.X - a.X), h = (int)(z.Y - a.Y); if (w < 50 || h < 50) return;
-                var b = new System.Drawing.Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format24bppRgb); using (var g = System.Drawing.Graphics.FromImage(b)) g.CopyFromScreen((int)a.X, (int)a.Y, 0, 0, b.Size);
-                Task.Run(() => { try { using (b) using (var m = new MemoryStream()) { var q = new System.Drawing.Imaging.EncoderParameters(1); q.Param[0] = new System.Drawing.Imaging.EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 78L); b.Save(m, System.Drawing.Imaging.ImageCodecInfo.GetImageEncoders().First(i => i.MimeType == "image/jpeg"), q); shot = m.ToArray(); } } catch { } });
-            }
-            catch { }
+            var v = View; var c = Core; leaving = true; Place();
+            try { using (var m = new MemoryStream()) { var done = c.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Jpeg, m); if (await Task.WhenAny(done, Task.Delay(1500)) == done) { await done; if (View == v) shot = m.ToArray(); } } } catch { }
+            leaving = false; if (View == v) { Place(); if (!Active && Core != null) Core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low; }
         }
 
         public async void Go(string url)
@@ -206,15 +205,21 @@ namespace Wisp
 
         public void Hide()
         {
-            Left = DateTime.UtcNow; Picture(); if (still != null) { MainWindow.Me.Views.Children.Remove(still); still = null; Place(); }
-            if (Fresh) Unload(); else if (View != null) { View.Visibility = Visibility.Hidden; if (Core != null) Core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low; }
+            var worth = Host != null && !Loading && !Asleep && still == null && Core != null && View.IsVisible && Store.Str("limit") != "No limit" && (DateTime.UtcNow - shown).TotalSeconds > 2 && MainWindow.Me.WindowState != WindowState.Minimized;
+            Left = DateTime.UtcNow; if (still != null) { MainWindow.Me.Views.Children.Remove(still); still = null; Place(); }
+            if (Fresh) Unload(); else if (worth) Picture(); else if (View != null) { Place(); View.Visibility = Visibility.Hidden; if (Core != null) Core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low; }
         }
 
         public async void Wake()
         {
             try
             {
-                if (View == null) { making = null; var url = Url; Asleep = false; again = shot != null; Cover(); Go(url); Place(); return; }
+                if (View == null)
+                {
+                    making = null; var url = Url; again = shot != null; Cover();
+                    if (still != null) { await MainWindow.Me.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Background); if (!Active || View != null || Url != url) return; }
+                    Asleep = false; Go(url); Place(); return;
+                }
                 Cover(); Place();
                 await Ready();
                 if (Core != null) { if (Core.IsSuspended) Core.Resume(); Core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Normal; }

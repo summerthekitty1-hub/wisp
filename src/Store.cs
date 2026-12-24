@@ -125,6 +125,7 @@ namespace Wisp
             if (History.Count > 5000) History.RemoveRange(5000, History.Count - 5000);
             Later("history");
         }
+        static readonly System.Text.RegularExpressions.Regex Front = new System.Text.RegularExpressions.Regex("^https://[^/]+/([a-z]{2}(-[a-z]{2})?/)?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
         public class Site { public string name, url; public int count; }
         // The front page of a site you've been to before, found by the start of its name
         public static Site Known(string start, bool whole = false)
@@ -132,8 +133,8 @@ namespace Wisp
             Site best = null; if (start.Length == 0 || start.IndexOf(' ') >= 0) return null;
             foreach (var v in History)
             {
-                if (!v.url.StartsWith("https://", StringComparison.Ordinal) || v.url.Length < 12 || v.url.IndexOf('/', 8) != v.url.Length - 1) continue;
-                var name = v.url.Substring(8, v.url.Length - 9); if (name.StartsWith("www.")) name = name.Substring(4);
+                if (!v.url.StartsWith("https://", StringComparison.Ordinal) || v.url.Length < 12 || !Front.IsMatch(v.url)) continue;
+                var name = v.url.Substring(8, v.url.IndexOf('/', 8) - 8); if (name.StartsWith("www.")) name = name.Substring(4);
                 if ((whole ? name == start : name.StartsWith(start, StringComparison.Ordinal)) && (best == null || v.count > best.count)) best = new Site { name = name, url = v.url, count = v.count };
             }
             return best;
