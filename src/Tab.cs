@@ -309,6 +309,19 @@ namespace Wisp
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr m, ref Screen s);
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Box b);
         public static bool Fills(IntPtr h) { var s = new Screen { Size = System.Runtime.InteropServices.Marshal.SizeOf(typeof(Screen)) }; return GetWindowRect(h, out var b) && GetMonitorInfo(MonitorFromWindow(h, 2), ref s) && b.L <= s.All.L && b.T <= s.All.T && b.R >= s.All.R && b.B >= s.All.B; }
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int c); public static void Restore(IntPtr h) => ShowWindow(h, 9);
+        public static Box Place(IntPtr h) { GetWindowRect(h, out var b); return b; }
+        public static Box ScreenOf(IntPtr h) { var s = new Screen { Size = System.Runtime.InteropServices.Marshal.SizeOf(typeof(Screen)) }; GetMonitorInfo(MonitorFromWindow(h, 2), ref s); return s.All; }
+        public static void PlaceAt(IntPtr h, Box b) => SetWindowPos(h, IntPtr.Zero, b.L, b.T, b.R - b.L, b.B - b.T, 0x334);
+        [System.Runtime.InteropServices.ComImport, System.Runtime.InteropServices.Guid("602D4995-B13A-429b-A66E-1935E44F4317"), System.Runtime.InteropServices.InterfaceType(System.Runtime.InteropServices.ComInterfaceType.InterfaceIsIUnknown)]
+        interface ITaskbar { void HrInit(); void AddTab(IntPtr h); void DeleteTab(IntPtr h); void ActivateTab(IntPtr h); void SetActiveAlt(IntPtr h); void MarkFullscreenWindow(IntPtr h, [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)] bool on); }
+        static ITaskbar bar;
+        // Full screen: square corners, no border, and the taskbar steps back
+        public static void Bare(IntPtr h, bool on)
+        {
+            int corner = on ? 1 : 0, line = -2; DwmSetWindowAttribute(h, 33, ref corner, 4); if (on) DwmSetWindowAttribute(h, 34, ref line, 4);
+            try { if (bar == null) { bar = (ITaskbar)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("56FDF344-FD6D-11d0-958A-006097C9A090"))); bar.HrInit(); } bar.MarkFullscreenWindow(h, on); } catch (Exception e) { App.Log(e); }
+        }
         // How far a maximized window hangs over the edges of its screen
         public static Thickness Overhang(IntPtr h, FrameworkElement e, double scale)
         {

@@ -109,6 +109,8 @@ namespace Wisp
 
         void Chrome()
         {
+            // A little glass stays, otherwise a maximized window gets cut off where the taskbar starts
+            if (full) { WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = 0, CornerRadius = new CornerRadius(0), GlassFrameThickness = new Thickness(0, 0, 0, 1), NonClientFrameEdges = NonClientFrameEdges.None, ResizeBorderThickness = new Thickness(0), UseAeroCaptionButtons = false }); return; }
             WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = Store.Str("size") == "Compact" ? 42 : 50, CornerRadius = new CornerRadius(0), GlassFrameThickness = new Thickness(0, 0, 0, 1), NonClientFrameEdges = NonClientFrameEdges.Left | NonClientFrameEdges.Right | NonClientFrameEdges.Bottom, ResizeBorderThickness = new Thickness(6), UseAeroCaptionButtons = false });
         }
 
@@ -117,7 +119,7 @@ namespace Wisp
         {
             var h = new WindowInteropHelper(this).Handle; if (h == IntPtr.Zero) return;
             var dark = Look.Dark ? 1 : 0; Native.DwmSetWindowAttribute(h, 20, ref dark, 4);
-            var c = Look.Dark ? 0x342D29 : 0xCFC7C2; Native.DwmSetWindowAttribute(h, 34, ref c, 4);
+            var c = full ? -2 : Look.Dark ? 0x342D29 : 0xCFC7C2; Native.DwmSetWindowAttribute(h, 34, ref c, 4);
         }
         int edging;
         async void Edges()
@@ -132,6 +134,7 @@ namespace Wisp
         }
         void Maximized()
         {
+            if (full && WindowState != WindowState.Minimized) { var h = new WindowInteropHelper(this).Handle; if (!Native.Fills(h)) Native.PlaceAt(h, Native.ScreenOf(h)); } // back from the taskbar
             Edges();
             max.Content = Look.Icon(WindowState == WindowState.Maximized ? I.Restore : I.Max, 10, null, 11);
             if (Current?.Core != null) Current.Core.MemoryUsageTargetLevel = WindowState == WindowState.Minimized && !Current.Playing ? Microsoft.Web.WebView2.Core.CoreWebView2MemoryUsageTargetLevel.Low : Microsoft.Web.WebView2.Core.CoreWebView2MemoryUsageTargetLevel.Normal;
@@ -200,6 +203,7 @@ namespace Wisp
         {
             if (t == null) return;
             var old = Current; Current = t; if (old != null && old != t) old.Hide();
+            if (pageFull && old != t) FullScreen(t.Core?.ContainsFullScreenElement == true);
             CloseCards(); if (t.View != null || t.Asleep || t.Gone) t.Wake();
             typing = false; Draw(); Update();
             if (t.OnStart) { FocusAddress(); WarmSoon(); } else if (t.View != null || t.Asleep) FocusPage(t);
@@ -409,6 +413,7 @@ namespace Wisp
             sideCol.Visibility = Side ? Visibility.Visible : Visibility.Collapsed;
             if (Side) { sideCol.Width = 220; sideCol.Padding = new Thickness(8, 2, 8, 8); sideCol.Child = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Content = sideTabs }; }
             home.Visibility = Store.On("homeBtn") ? Visibility.Visible : Visibility.Collapsed;
+            if (full) topRow.Visibility = toolRow.Visibility = sideCol.Visibility = Visibility.Collapsed;
             MarksBar(); Draw(); Update();
         }
         static void Free(FrameworkElement e)
@@ -445,13 +450,29 @@ namespace Wisp
         static string Shown(string url, bool whole) => url.StartsWith(Pages.Start) ? "" : url.StartsWith("diglett://") ? "diglett:" + Regex.Replace(url.Substring(10), "/?(#.*)?$", "") : whole ? url : Regex.Replace(url, "^https://(www\\.)?|/$", "");
         void ShowAddress() { typing = false; address.Text = Current == null ? "" : Shown(Current.Url, false); address.CaretIndex = 0; address.ScrollToHome(); }
 
-        public void FullScreen(bool on)
+        // Full screen has two reasons: F11, and a page showing something (such as a video) on the whole screen
+        bool keyFull, pageFull; Native.Box small; Thickness hang;
+        public void FullScreen(bool on) { pageFull = on; Cover(pageFull || keyFull); }
+        void KeyFull()
         {
-            if (on == full) return; full = on;
-            topRow.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
-            if (on) { before = WindowState; toolRow.Visibility = markRow.Visibility = sideCol.Visibility = Visibility.Collapsed; WindowChrome.SetWindowChrome(this, null); WindowState = WindowState.Normal; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; WindowState = WindowState.Maximized; }
-            else { WindowState = WindowState.Normal; WindowStyle = WindowStyle.SingleBorderWindow; ResizeMode = ResizeMode.CanResize; Chrome(); WindowState = before; Arrange(); }
-            Maximized();
+            if (!full) { keyFull = true; Cover(true); return; }
+            var page = pageFull; keyFull = pageFull = false; Cover(false); if (page && Current?.Core != null) _ = Current.Core.ExecuteScriptAsync("document.exitFullscreen&&document.exitFullscreen()");
+        }
+        // The window goes from its place to the whole screen and back in one step. Changing its state or style instead makes Windows animate it through other sizes.
+        void Cover(bool on)
+        {
+            if (on == full) return; var h = new WindowInteropHelper(this).Handle; if (h == IntPtr.Zero) return; full = on;
+            if (on)
+            {
+                before = WindowState; small = Native.Place(h); hang = root.Margin; root.Margin = new Thickness(); topRow.Visibility = toolRow.Visibility = markRow.Visibility = sideCol.Visibility = Visibility.Collapsed;
+                Chrome(); Native.Bare(h, true); Native.PlaceAt(h, Native.ScreenOf(h));
+            }
+            else
+            {
+                topRow.Visibility = Visibility.Visible; toolRow.Visibility = Bar || Side ? Visibility.Collapsed : Visibility.Visible; sideCol.Visibility = Side ? Visibility.Visible : Visibility.Collapsed; MarksBar();
+                Chrome(); Native.Bare(h, false); Frame(); if (WindowState == before) { root.Margin = hang; Native.PlaceAt(h, small); }
+            }
+            root.UpdateLayout(); Maximized();
         }
 
         async void Leaving(object s, System.ComponentModel.CancelEventArgs e)
@@ -607,7 +628,7 @@ namespace Wisp
             else if (alt && k == Key.Left) a = () => { if (Current?.Core?.CanGoBack == true) Current.Core.GoBack(); };
             else if (alt && k == Key.Right) a = () => { if (Current?.Core?.CanGoForward == true) Current.Core.GoForward(); };
             else if (k == Key.F6) a = FocusAddress;
-            else if (k == Key.F11) a = () => FullScreen(!full);
+            else if (k == Key.F11) a = KeyFull;
             else if (k == Key.Escape && cards.Any(p => p.IsOpen)) a = CloseCards;
             if (a == null) return false; if (!again || k == Key.Tab) Dispatcher.BeginInvoke(a); return true;
         }
