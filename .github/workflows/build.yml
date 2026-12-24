@@ -44,6 +44,21 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: test-results, path: shots }
+      - name: Put the installer on the Releases page
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          sha256sum out/Wisp-Setup.exe
+          gh release view "v$WISP_VERSION" >/dev/null 2>&1 || gh release create "v$WISP_VERSION" --title "Wisp $WISP_VERSION" --notes "Download Wisp-Setup.exe and open it."
+          gh release upload "v$WISP_VERSION" out/Wisp-Setup.exe --clobber
+      - name: Try the installer
+        shell: pwsh
+        run: |
+          Start-Process out/Wisp-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
+          $e = "$env:LOCALAPPDATA\Programs\Wisp\Wisp.exe"; $p = Start-Process $e -PassThru; Start-Sleep 20
+          $p.Refresh(); "INSTALLED running=$(-not $p.HasExited) title=$($p.MainWindowTitle)" | Tee-Object -Append shots/log.txt
+          Get-Content "$env:LOCALAPPDATA\Wisp\errors.txt" -ErrorAction Ignore | Tee-Object -Append shots/log.txt
+          $all = @(Get-Process Wisp,msedgewebview2 -ErrorAction Ignore); "MEMORY one new tab: private MB $([int](($all | Measure-Object PrivateMemorySize64 -Sum).Sum/1MB)), processes $($all.Count)" | Tee-Object -Append shots/log.txt
       - name: Save test pictures
         if: always()
         shell: bash
