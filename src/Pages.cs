@@ -146,6 +146,7 @@ namespace Wisp
         }
         static void Added(List<Store.Mark> found, int added, string from)
         {
+            if (added > 0) MainWindow.Me.MarkIcons();
             Look.Ask(MainWindow.Me, found.Count == 0 ? "No bookmarks found" : added == 0 ? "You already have these" : added + (added == 1 ? " bookmark added" : " bookmarks added"), found.Count == 0 ? "There are no bookmarks in " + from + "." : added == 0 ? "Every bookmark in " + from + " is already in Diglett." : (found.Count > added ? found.Count - added + " more were already in Diglett or saved twice. " : "") + "They're on the bookmarks bar and in Bookmarks, in the same folders as before.", "OK", null);
             Refresh(); MainWindow.Me.Refocus();
         }
