@@ -101,7 +101,7 @@ namespace Wisp
             Store.Changed += SettingChanged; Extensions.Changed += Changed;
             SystemEvents.UserPreferenceChanged += Theme;
             sleeper.Tick += async (s, e) => await SleepOld(); sleeper.Start();
-            StateChanged += (s, e) => Maximized(); SizeChanged += (s, e) => Edges(); PreviewKeyDown += Keys; ComponentDispatcher.ThreadPreprocessMessage += RawKeys; Loaded += async (s, e) => await Begin(); Closing += Leaving;
+            sleeper.Tick += (s, e) => RestCaret(); StateChanged += (s, e) => { Current?.Seen(); Maximized(); }; SizeChanged += (s, e) => Edges(); PreviewKeyDown += Keys; ComponentDispatcher.ThreadPreprocessMessage += RawKeys; Loaded += async (s, e) => await Begin(); Closing += Leaving;
             Deactivated += (s, e) => { away = DateTime.UtcNow; CloseCards(); Play.Balance(); }; Activated += (s, e) => { Me = this; WarmSoon(); Play.Balance(); };
         }
 
@@ -135,6 +135,19 @@ namespace Wisp
             Edges();
             max.Content = Look.Icon(WindowState == WindowState.Maximized ? I.Restore : I.Max, 10, null, 11);
             if (Current?.Core != null) Current.Core.MemoryUsageTargetLevel = WindowState == WindowState.Minimized && !Current.Playing ? Microsoft.Web.WebView2.Core.CoreWebView2MemoryUsageTargetLevel.Low : Microsoft.Web.WebView2.Core.CoreWebView2MemoryUsageTargetLevel.Normal;
+        }
+
+        // A blinking text cursor keeps the window drawing all the time. Like elsewhere in Windows, it stops blinking when nobody has typed for a while; the next key starts it again.
+        static void RestCaret()
+        {
+            if (!(Keyboard.FocusedElement is TextBox box) || Native.IdleSeconds() < 5) return;
+            try
+            {
+                const System.Reflection.BindingFlags any = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+                var selection = typeof(System.Windows.Controls.Primitives.TextBoxBase).GetProperty("TextSelectionInternal", any)?.GetValue(box); if (selection == null) return;
+                var caret = selection.GetType().GetField("_caretElement", any)?.GetValue(selection); caret?.GetType().GetMethod("SetBlinking", any)?.Invoke(caret, new object[] { false });
+            }
+            catch { }
         }
 
         async Task Begin()

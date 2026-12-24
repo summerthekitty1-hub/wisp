@@ -115,10 +115,11 @@ namespace Wisp
 
         // A page that is loading again keeps out of sight behind its picture until it has something to show
         bool wasFront;
+        public void Seen() => Place(); // the window was minimized or is back
         void Place()
         {
             // A guessed page is drawn off to the side too, so it can appear at once
-            if (View == null) return; bool front = Active && !Fresh, aside = still != null || unsaid || !front && (leaving || Fresh && guess != null && !guess.EndsWith("/generate_204")); var side = aside ? new Thickness(-20000, 0, 20000, 0) : new Thickness(); if (View.Margin != side) View.Margin = side;
+            if (View == null) return; bool front = Active && !Fresh && Win.WindowState != WindowState.Minimized, aside = still != null || unsaid || !front && (leaving || Fresh && guess != null && !guess.EndsWith("/generate_204")); var side = aside ? new Thickness(-20000, 0, 20000, 0) : new Thickness(); if (View.Margin != side) View.Margin = side;
             var v = front || aside ? Visibility.Visible : Visibility.Hidden; if (front && !wasFront) shown = DateTime.UtcNow; wasFront = front; if (View.Visibility != v) View.Visibility = v;
         }
         void Cover()
