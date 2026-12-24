@@ -132,7 +132,6 @@ namespace Wisp
         {
             Edges();
             max.Content = Look.Icon(WindowState == WindowState.Maximized ? I.Restore : I.Max, 10, null, 11);
-            if (Current?.Core != null) Current.Core.MemoryUsageTargetLevel = WindowState == WindowState.Minimized && !Current.Playing ? Microsoft.Web.WebView2.Core.CoreWebView2MemoryUsageTargetLevel.Low : Microsoft.Web.WebView2.Core.CoreWebView2MemoryUsageTargetLevel.Normal;
         }
 
         async Task Begin()
@@ -218,25 +217,23 @@ namespace Wisp
         {
             if (Current?.Fresh == true && Current.Core != null && address.Text == "" && startPage.Typed == "" && ((DateTime.UtcNow - warmed).TotalSeconds > 60 || Current.Unwanted)) Current.Unload();
             var others = Tabs.Where(x => x != Current && x.View != null).OrderBy(x => x.Left).ToList();
-            if (!IsActive) Play.Balance(); await Engine.Clean();
+            if (!IsActive) Play.Balance(); if (Current != null) await Current.Watch(); await Engine.Clean();
             // During a game, tabs nobody sees or hears are paused, and the page in view is left completely alone
             if (!IsActive && Store.On("game") && Play.Game()) { foreach (var t in others) if (!t.Asleep && !t.Loading && (DateTime.UtcNow - t.Left).TotalSeconds > 30) await t.Sleep(false); return; }
             if (Store.On("sleep"))
             {
                 var s = Store.Str("sleepAfter"); var minutes = s.StartsWith("1 h") ? 60 : int.Parse(s.Split(' ')[0]);
                 foreach (var t in others) if ((DateTime.UtcNow - t.Left).TotalMinutes >= minutes) await t.Sleep(false);
-               
             }
-            // Over the limit: pause the tabs in the background and let Windows pack their memory away. They stay loaded, so they come back right away.
-            if (!int.TryParse(Store.Str("limit").Split(' ')[0], out var limit)) return;
-            var tight = Native.RamUsed() > 88;
-            if (others.Any(t => !t.Asleep && (DateTime.UtcNow - t.Left).TotalSeconds > 30) && Engine.Memory() > limit * 1048576L)
-                foreach (var t in others) if (!t.Asleep && (DateTime.UtcNow - t.Left).TotalSeconds > 30) await t.Sleep(false);
-           
-            // Too many paused tabs, or a PC that is nearly out of memory: let go of the ones that haven't been used for longest
-            var spare = others.Count(t => t.Asleep) - (tight ? 0 : Math.Max(4, limit / 25));
-            foreach (var t in others) { if (spare <= 0) break; if (!t.Asleep || (DateTime.UtcNow - t.Left).TotalSeconds < 30) continue; await t.Sleep(true); if (t.View == null) spare--; }
+            // Over the limit: pause the tabs in the background. They stay loaded and come back right away, and stop slowing down the page in view.
+            if (!int.TryParse(Store.Str("limit").Split(' ')[0], out var limit)) { Heavy = false; return; }
+            var memory = Engine.Memory() >> 20; if (memory > limit) foreach (var t in others) if (!t.Asleep && !t.Loading && (DateTime.UtcNow - t.Left).TotalSeconds > 15) await t.Sleep(false);
+            // Still a lot, with a video on or a PC that is nearly full: let go of tabs that haven't been used for a while, longest first. They keep their picture and place, and load again when pointed at.
+            var tight = Native.RamUsed() > 88; var wait = tight ? 30 : Tabs.Any(t => t.Lively) ? 60 : 600; var most = Math.Max(300, limit); Heavy = memory > most * 2 / 3;
+            foreach (var t in others) { if (Engine.Memory() >> 20 <= most && !tight) break; if (t.Loading || (DateTime.UtcNow - t.Left).TotalSeconds < wait) continue; await t.Sleep(true); if (t.View == null) await Task.Delay(400); }
         }
+        // Tabs may have to be let go of, so they get a picture to show when they come back
+        public bool Heavy;
 
         DateTime away = DateTime.UtcNow;
         // Typing is a sign that a website is next, so the web engine gets a head start

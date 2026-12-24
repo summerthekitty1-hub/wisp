@@ -29,6 +29,8 @@ namespace Wisp
         public static async Task Start()
         {
             var flags = new List<string>();
+            // Videos keep up to 150 MB of already loaded data by default. This is still plenty for the sharpest ones.
+            flags.Add("--mse-video-buffer-size-limit-mb=60");
             if (!Store.On("gpu")) flags.Add("--disable-gpu");
             if (!Store.On("motion")) flags.Add("--force-prefers-reduced-motion");
             if (Store.On("lean")) flags.Add("--enable-low-end-device-mode");
@@ -51,16 +53,14 @@ namespace Wisp
             var f = Store.Str("folder"); if (f != "" && Directory.Exists(f)) p.DefaultDownloadFolderPath = f;
         }
 
-        // Has pages throw away what they no longer need. This really frees memory; nothing is pushed out to the disk.
-        public static bool Cleaning = true, Purging = true; static DateTime purged;
+        // Has the page in view throw away what it no longer needs, once after it has settled and now and then after that, while nobody is
+        // touching anything. This really frees memory; nothing is pushed out to the disk. Videos play on without a missed frame.
         public static async Task Clean()
         {
             try
             {
-                var win = MainWindow.Me; var now = win.Current; if (Env == null) return;
-                foreach (var t in win.Tabs.ToList()) if (Cleaning && t != now && !t.Cleaned && t.Core != null && !t.Loading && !t.Asleep && !t.Core.IsSuspended && (DateTime.UtcNow - t.Left).TotalSeconds > 5) { t.Cleaned = true; await Task.WhenAny(t.Core.CallDevToolsProtocolMethodAsync("HeapProfiler.collectGarbage", "{}"), Task.Delay(1500)); }
-                if (!Purging || now?.Core == null || now.Loading || now.Fresh || now.Opened == DateTime.MaxValue || now.Opened < purged && (DateTime.UtcNow - purged).TotalMinutes < 5 || (DateTime.UtcNow - now.Opened).TotalSeconds < 5 || Native.IdleSeconds() < 3 || win.Tabs.Any(t => t.Lively)) return;
-                purged = DateTime.UtcNow; await Task.WhenAny(now.Core.CallDevToolsProtocolMethodAsync("Memory.simulatePressureNotification", "{\"level\":\"critical\"}"), Task.Delay(1500));
+                var t = MainWindow.Me.Current; if (t?.Core == null || t.Loading || t.Fresh || t.Opened == DateTime.MaxValue || (DateTime.UtcNow - t.Opened).TotalSeconds < 6 || Native.IdleSeconds() < 3 || t.Cleaned > t.Opened && (DateTime.UtcNow - t.Cleaned).TotalMinutes < 4) return;
+                t.Cleaned = DateTime.UtcNow; await Task.WhenAny(t.Core.CallDevToolsProtocolMethodAsync("HeapProfiler.collectGarbage", "{}"), Task.Delay(1500));
             }
             catch (Exception e) { App.Log(e); }
         }

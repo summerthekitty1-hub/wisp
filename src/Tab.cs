@@ -26,7 +26,7 @@ namespace Wisp
         // A page Diglett thinks is next. It opens out of sight in an empty tab and is shown if it turns out to be right.
         string guess, wanted; bool guessDone, guessOk, stale, unsaid; ulong nav;
         // A picture of the page from before it was let go of. It shows while the page loads again.
-        byte[] shot; int scroll; bool again, leaving; Image still; DateTime shown;
+        byte[] shot; int scroll; bool typedIn; bool again, leaving; Image still; DateTime shown;
 
         public CoreWebView2 Core => View?.CoreWebView2;
         public bool Internal => Url.StartsWith("diglett:");
@@ -37,7 +37,7 @@ namespace Wisp
         void Tell() => Changed?.Invoke(this);
 
         // Sound that stopped a moment ago may only be a quiet part of a call or a stream, and a page that uses the microphone is in one
-        public DateTime Heard; public bool Cleaned; bool talking, watching;
+        public DateTime Heard, Cleaned; bool talking, watching;
         public bool InUse => Playing || talking || (DateTime.UtcNow - Heard).TotalMinutes < 10;
         public bool Lively => Playing || talking || Active && watching;
         // Videos without sound count too
@@ -150,7 +150,7 @@ namespace Wisp
         {
             var v = View; var c = Core; leaving = true; Place();
             try { using (var m = new MemoryStream()) { var done = c.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Jpeg, m); if (await Task.WhenAny(done, Task.Delay(1500)) == done) { await done; if (View == v) shot = m.ToArray(); } } } catch { }
-            leaving = false; if (View == v) { Place(); if (!Active && Core != null) Core.MemoryUsageTargetLevel = Native.Lowering ? CoreWebView2MemoryUsageTargetLevel.Low : CoreWebView2MemoryUsageTargetLevel.Normal; }
+            leaving = false; if (View == v) Place();
         }
 
         string asked;
@@ -228,9 +228,9 @@ namespace Wisp
 
         public void Hide()
         {
-            var worth = Host != null && !Loading && !Asleep && still == null && Core != null && View.IsVisible && Store.Str("limit") != "No limit" && (MainWindow.Me.Tabs.Count(t => t.View != null) > 6 || Native.RamUsed() > 85) && (DateTime.UtcNow - shown).TotalSeconds > 2 && MainWindow.Me.WindowState != WindowState.Minimized;
-            Cleaned = false; Left = DateTime.UtcNow; if (still != null) { MainWindow.Me.Views.Children.Remove(still); still = null; Place(); }
-            if (Fresh) Unload(); else if (worth) Picture(); else if (View != null) { Place(); View.Visibility = Visibility.Hidden; if (Core != null) Core.MemoryUsageTargetLevel = Native.Lowering ? CoreWebView2MemoryUsageTargetLevel.Low : CoreWebView2MemoryUsageTargetLevel.Normal; }
+            var worth = Host != null && !Loading && !Asleep && still == null && Core != null && View.IsVisible && Store.Str("limit") != "No limit" && MainWindow.Me.Heavy && (DateTime.UtcNow - shown).TotalSeconds > 2 && MainWindow.Me.WindowState != WindowState.Minimized;
+            Left = DateTime.UtcNow; if (still != null) { MainWindow.Me.Views.Children.Remove(still); still = null; Place(); }
+            if (Fresh) Unload(); else if (worth) Picture(); else if (View != null) { Place(); View.Visibility = Visibility.Hidden; }
         }
 
         // Had a page once, but nothing is left of it or on its way
@@ -248,7 +248,7 @@ namespace Wisp
                 }
                 Cover(); Place();
                 await Ready();
-                if (Core != null) { if (Core.IsSuspended) Core.Resume(); Core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Normal; }
+                if (Core != null) { if (Core.IsSuspended) Core.Resume(); }
                 Asleep = false; Tell();
             }
             catch (Exception e) { App.Log(e); }
@@ -265,12 +265,13 @@ namespace Wisp
             if (Core == null || Active || Downloading || InUse && Store.On("sound")) return;
             try
             {
-                if (unload && !Loading)
+                // Ask before pausing: a paused page can't answer. A page somebody typed into is never let go of.
+                if (!Core.IsSuspended)
                 {
-                    if (!Core.IsSuspended) { var y = await Core.ExecuteScriptAsync("[...document.querySelectorAll('input,textarea')].some(e=>!/^(hidden|submit|button|checkbox|radio)$/.test(e.type)&&e.value!==e.defaultValue)?-1:Math.round(scrollY)"); if (y == "-1") return; int.TryParse(y, out scroll); }
-                    if (Active) return;
-                    Unload(); Asleep = true; Tell(); return;
+                    var y = await Core.ExecuteScriptAsync("[...document.querySelectorAll('input,textarea')].some(e=>!/^(hidden|submit|button|checkbox|radio)$/.test(e.type)&&e.value!==e.defaultValue)||[...document.querySelectorAll('[contenteditable]')].some(e=>e.isContentEditable&&e.textContent.trim())?-1:Math.round(scrollY)"); typedIn = !int.TryParse(y, out var at) || at < 0; if (!typedIn) scroll = at;
                 }
+                if (Active) return;
+                if (unload && !Loading) { if (typedIn) return; Unload(); Asleep = true; Tell(); return; }
                 if (!Asleep && await Core.TrySuspendAsync()) { if (Active) { Core.Resume(); return; } Asleep = true; Tell(); }
             }
             catch { }
@@ -313,7 +314,6 @@ namespace Wisp
         [System.Runtime.InteropServices.DllImport("psapi.dll")] static extern bool GetProcessMemoryInfo(IntPtr h, ref Counters c, int size);
         [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern IntPtr OpenProcess(int access, bool inherit, int id);
         [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
-        public static bool Lowering = true;
         [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] struct Ram { public int Size, Load; public ulong A, B, C, D, E, F, G; }
         [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx(ref Ram r);
         public static int RamUsed() { var r = new Ram { Size = 64 }; return GlobalMemoryStatusEx(ref r) ? r.Load : 0; }

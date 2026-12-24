@@ -62,6 +62,27 @@ jobs:
           $p = Start-Process bnew/Diglett.exe -PassThru; if (-not $p.WaitForExit(1100000)) { 'TIMED OUT' | Add-Content pics/log.txt; Stop-Process -Name Diglett -Force }
           Copy-Item "$env:TEMP\wisp-selftest\errors.txt" pics/errors.txt -ErrorAction Ignore
           "=== tabs"; Get-Content pics/log.txt; Get-Content pics/errors.txt -ErrorAction Ignore
+  video:
+    if: contains(github.event.head_commit.message, 'video')
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { n: plain, f: ' ' }
+          - { n: buffer60, f: '--mse-video-buffer-size-limit-mb=60' }
+          - { n: young, f: '--mse-video-buffer-size-limit-mb=60 --js-flags=--max-semi-space-size=2' }
+          - { n: gpu, f: '--mse-video-buffer-size-limit-mb=60 --force-gpu-mem-available-mb=128' }
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: |
+          dotnet build Diglett.csproj -c Release -p:SelfTest=true -p:Bench=true -o bnew -v q; if ($LASTEXITCODE) { exit 1 }
+          New-Item -ItemType Directory pics -Force | Out-Null; $env:WISP_FLAGS = '${{ matrix.f }}'; $env:WISP_MODE = 'video'; $env:WISP_TEST = "$pwd\pics\log.txt"
+          $p = Start-Process bnew/Diglett.exe -PassThru; if (-not $p.WaitForExit(1100000)) { 'TIMED OUT' | Add-Content pics/log.txt; Stop-Process -Name Diglett -Force }
+          Copy-Item "$env:TEMP\wisp-selftest\errors.txt" pics/errors.txt -ErrorAction Ignore
+          "Z ===== ${{ matrix.n }}"; Get-Content pics/log.txt; Get-Content pics/errors.txt -ErrorAction Ignore
   full:
     if: contains(github.event.head_commit.message, 'fulltest')
     runs-on: windows-latest
