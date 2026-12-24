@@ -72,6 +72,13 @@ namespace Wisp
             b.PreviewMouseRightButtonUp += (o, e) => { e.Handled = true; if (cards.Any(p => p.IsOpen)) CloseCards(); shutFor = null; MarkMenu(b, what); };
             if (m != null) b.MouseEnter += async (o, e) => { if (Current?.OnStart != true) return; await Task.Delay(80); if (b.IsMouseOver && Current?.OnStart == true) { Warm(); Current.Guess(m.url); } };
         }
+        public void ShortcutMenu(FrameworkElement at, Store.Shortcut x, StartPage page)
+        {
+            var s = new StackPanel();
+            s.Children.Add(Look.Row("Open in a new tab", "", () => Do(() => Open(x.url, true, null))));
+            if (!Store.Private) { s.Children.Add(Look.Row("Edit", "", () => Do(() => page.Change(x)))); s.Children.Add(Look.Row("Remove", "", () => Do(() => page.Remove(x)))); }
+            shutFor = null; Pop(at, s, 220, false);
+        }
         void MarkMenu(FrameworkElement at, object what)
         {
             var s = new StackPanel();

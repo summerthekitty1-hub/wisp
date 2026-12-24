@@ -58,8 +58,8 @@ namespace Wisp
             if (host != null) try { Directory.CreateDirectory(IconDir); File.WriteAllBytes(Path.Combine(IconDir, Safe(host) + ".png"), m.ToArray()); } catch { }
             m.Position = 0; return Picture(m);
         }
-        static ImageSource Picture(Stream s) { try { var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelWidth = 32; b.StreamSource = s; b.EndInit(); b.Freeze(); return b; } catch { return null; } }
-        public static ImageSource Picture(string file) { try { if (file != null && !file.EndsWith(".svg")) using (var f = File.OpenRead(file)) return Picture(f); } catch { } return null; }
+        static ImageSource Picture(Stream s, int size = 32) { try { var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelWidth = size; b.StreamSource = s; b.EndInit(); b.Freeze(); return b; } catch { return null; } }
+        public static ImageSource Picture(string file, int size = 32) { try { if (file != null && !file.EndsWith(".svg") && File.Exists(file)) using (var f = File.OpenRead(file)) return Picture(f, size); } catch { } return null; }
         public static ImageSource SavedIcon(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) && File.Exists(Path.Combine(IconDir, Safe(u.Host) + ".png")) ? Picture(Path.Combine(IconDir, Safe(u.Host) + ".png")) : null;
 
         public static void Refresh()

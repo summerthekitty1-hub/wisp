@@ -71,6 +71,28 @@ namespace Wisp
             catch (Exception e) { App.Log(e); }
         }
 
+        // Hands memory nobody is using back to Windows without pausing anything: once for each tab after it goes to the background, and once for
+        // everything after another program has been in front for a while. Whatever is needed again comes back by itself.
+        public static bool Rested;
+        public static async Task Rest(double away)
+        {
+            try
+            {
+                var win = MainWindow.Me; var all = away > 12 && !Rested && win.Current?.Lively != true; if (Env == null || Live() == null) { if (all) { Rested = true; Native.Pack(Process.GetCurrentProcess().Id); } return; }
+                bool Quiet(Tab t) => t.Core != null && !t.Loading && !t.InUse && (t != win.Current ? (DateTime.UtcNow - t.Left).TotalSeconds > 8 : all);
+                var fresh = win.Tabs.Where(t => Quiet(t) && !t.Settled).ToList(); if (fresh.Count == 0 && !all) return;
+                var quiet = new HashSet<uint>(win.Tabs.Where(Quiet).Select(t => t.Core.FrameId)); var some = new HashSet<uint>(fresh.Select(t => t.Core.FrameId)); foreach (var t in fresh) if (t != win.Current) t.Settled = true;
+                var list = await Env.GetProcessExtendedInfosAsync(); if (all) { if (win.IsActive) return; Rested = true; }
+                foreach (var p in list)
+                {
+                    var tops = p.AssociatedFrameInfos.Select(f => { while (f.ParentFrameInfo != null) f = f.ParentFrameInfo; return f.FrameId; }).ToList();
+                    if (p.ProcessInfo.Kind == CoreWebView2ProcessKind.Renderer ? tops.Count > 0 && tops.All(quiet.Contains) && (all || tops.Any(some.Contains)) : all && !win.Tabs.Any(t => t.Lively)) Native.Pack(p.ProcessInfo.ProcessId);
+                }
+                if (all && !win.Tabs.Any(t => t.Lively)) Native.Pack(Process.GetCurrentProcess().Id);
+            }
+            catch (Exception e) { App.Log(e); }
+        }
+
         // Memory used by Diglett and all of its web processes, counted the way Task Manager does
         public static long Memory()
         {

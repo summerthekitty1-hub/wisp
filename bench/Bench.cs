@@ -23,6 +23,7 @@ namespace Wisp
             void Say(string s) => File.AppendAllText(to, s + "\r\n");
             Store.Set("warn", false);
             if (Environment.GetEnvironmentVariable("WISP_MODE") == "game") { try { await Gaming(Say); } catch (Exception e) { Say("Z FAIL " + e); } Process.GetProcessesByName("fakegame").ToList().ForEach(p => p.Kill()); Close(); return; }
+            if (Environment.GetEnvironmentVariable("WISP_MODE") == "mem") { try { await Weigh(Say, to); } catch (Exception e) { Say("Z FAIL " + e); } Close(); return; }
             if (Environment.GetEnvironmentVariable("WISP_MODE") == "ext") { try { await Exts(Say, to); } catch (Exception e) { Say("Z FAIL " + e); } Close(); return; }
             if (Environment.GetEnvironmentVariable("WISP_MODE") == "smooth") { try { await Smooth(Say); } catch (Exception e) { Say("Z FAIL " + e); } Close(); return; }
             if (Environment.GetEnvironmentVariable("WISP_MODE") == "perf") { Say("Z speed engine ready after start " + (int)(DateTime.Now - Process.GetCurrentProcess().StartTime).TotalMilliseconds + "ms"); try { await Perf(Say, to); } catch (Exception e) { Say("Z FAIL " + e); } Close(); return; }
@@ -44,6 +45,27 @@ namespace Wisp
             async Task Frames(string n) { var q = "(()=>{const v=document.querySelector('video');if(!v)return'no video';const p=v.getVideoPlaybackQuality();return [v.currentTime.toFixed(1),p.totalVideoFrames,p.droppedVideoFrames].join(' ')})()"; Say("video " + n + " " + await Js(q)); }
             await Frames("start"); await Task.Delay(10000); await Frames("10s normal"); await Trim(); await Task.Delay(500); await Frames("just after trim"); await Task.Delay(7000); await Frames("10s with trim"); Mem("video");
             Close();
+        }
+
+        async Task Weigh(Action<string> say, string to)
+        {
+            Activate(); await Task.Delay(1500); long Commit() { long n = Process.GetCurrentProcess().PrivateMemorySize64; foreach (var p in Engine.Env.GetProcessInfos()) try { n += Process.GetProcessById(p.ProcessId).PrivateMemorySize64; } catch { } return n >> 20; }
+            void Mem(string n) => say("Z weigh " + n + ": " + (Engine.Memory() >> 20) + " MB, reserved " + (Current.Core == null ? 0 : Commit()) + " = own " + (Native.InRam(Process.GetCurrentProcess().Id) >> 20) + (Current.Core == null ? "" : string.Concat(Engine.Env.GetProcessInfos().OrderBy(p => p.Kind).Select(p => " " + (Native.InRam(p.ProcessId) >> 20) + p.Kind.ToString().Substring(0, 1)))));
+            async Task<long> Load(string u) { Warm(); await Current.Ready(); var d = new TaskCompletionSource<bool>(); EventHandler<CoreWebView2DOMContentLoadedEventArgs> f = (s, e) => d.TrySetResult(true); Current.Core.DOMContentLoaded += f; var w = Stopwatch.StartNew(); Navigate(u); await Task.WhenAny(d.Task, Task.Delay(15000)); Current.Core.DOMContentLoaded -= f; return w.ElapsedMilliseconds; }
+            if (Environment.GetEnvironmentVariable("WISP_FLAGS")?.Trim() == "")
+            {
+                void Snap(string n) { var s = System.Windows.Forms.Screen.PrimaryScreen.Bounds; using (var b = new System.Drawing.Bitmap(s.Width, s.Height)) { using (var g = System.Drawing.Graphics.FromImage(b)) g.CopyFromScreen(s.Location, System.Drawing.Point.Empty, s.Size); b.Save(Path.Combine(Path.GetDirectoryName(to), "pic-" + n + ".png")); } }
+                Snap("1-empty"); foreach (var x in new[] { ("YouTube", "https://www.youtube.com/"), ("Discord", "https://discord.com/"), ("Home - Roblox", "https://www.roblox.com/"), ("Gmail", "https://mail.google.com/"), ("Google Gemini", "https://gemini.google.com/"), ("Instagram", "https://www.instagram.com/"), ("GitHub", "https://github.com/"), ("Wikipedia", "https://www.wikipedia.org/"), ("Nothing", "https://nothing.invalid/") }) Store.Shortcuts.Add(new Store.Shortcut { title = x.Item1, url = x.Item2 });
+                startPage.Fill(); await Task.Delay(500); Snap("2-first"); await Task.Delay(20000); Snap("3-icons"); System.Windows.Forms.Cursor.Position = new System.Drawing.Point((int)(Left + Width / 2), (int)(Top + 470)); await Task.Delay(800); Snap("4-hover"); Store.Set("theme", "Dark"); await Task.Delay(500); ShortcutMenu(startPage, Store.Shortcuts[1], startPage); await Task.Delay(500); Snap("5-menu"); CloseCards();
+                _ = Dispatcher.InvokeAsync(async () => { await Task.Delay(1500); Snap("6-add"); foreach (Window w in System.Windows.Application.Current.Windows) if (w.Owner == this) { var boxes = new System.Collections.Generic.List<System.Windows.Controls.TextBox>(); void Find(DependencyObject o) { if (o is System.Windows.Controls.TextBox t) boxes.Add(t); for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(o); i++) Find(System.Windows.Media.VisualTreeHelper.GetChild(o, i)); } Find(w); boxes[0].Text = "twitch.tv"; w.DialogResult = true; break; } }); startPage.Change(null);
+                var last = Store.Shortcuts.Last(); say((last.title == "Twitch" && last.url == "https://twitch.tv/" || last.url == "https://twitch.tv" ? "Z ok   " : "Z FAIL ") + "added " + last.title + " " + last.url); startPage.Remove(last); await Task.Delay(300); var tm = Stopwatch.StartNew(); for (var i = 0; i < 20; i++) startPage.Fill(); say("Z speed 20 refills " + tm.ElapsedMilliseconds + "ms"); Mem("start page with 9 shortcuts");
+                Open(Pages.Start, true, null); await Task.Delay(300); Close(Current); Store.Shortcuts.Clear(); startPage.Fill();
+            }
+            await Task.Delay(8000); Mem("empty tab, engine ready"); say("Z speed wiki cold " + await Load("https://en.wikipedia.org/wiki/Formula_One") + " warm " + await Load("https://en.wikipedia.org/wiki/Real_Madrid_CF") + " " + await Load("https://en.wikipedia.org/wiki/New_York_City")); await Task.Delay(12000); Mem("one wikipedia tab");
+            say("Z speed github " + await Load("https://github.com/dotnet/wpf") + " bbc " + await Load("https://www.bbc.com/") + " youtube " + await Load("https://www.youtube.com/")); await Task.Delay(20000); Mem("one youtube tab");
+            foreach (var u in new[] { "Max_Verstappen", "Web_browser", "Haarlem", "Zandvoort" }) { Open("https://en.wikipedia.org/wiki/" + u, true, null); await Task.Delay(3500); } await Task.Delay(15000); Mem("youtube and 4 wikipedia"); await Task.Delay(30000); Mem("the same 30s later");
+            var b2 = Stopwatch.StartNew(); Show(Tabs[0]); await Current.Core.CallDevToolsProtocolMethodAsync("Runtime.evaluate", "{\"expression\":\"new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(1))))\",\"awaitPromise\":true}"); say("Z speed back to youtube " + b2.ElapsedMilliseconds + "ms");
+            WindowState = WindowState.Minimized; await Task.Delay(500); Engine.Rested = false; away = DateTime.UtcNow.AddSeconds(-20); await Engine.Rest(20); await Task.Delay(20000); Mem("another program in front"); WindowState = WindowState.Normal; Activate(); await Task.Delay(3000); Mem("back in front"); say("Z ok   done");
         }
 
         async Task Exts(Action<string> say, string to)

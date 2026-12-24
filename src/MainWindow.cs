@@ -100,7 +100,7 @@ namespace Wisp
             SystemEvents.UserPreferenceChanged += Theme;
             sleeper.Tick += async (s, e) => await SleepOld(); sleeper.Start();
             StateChanged += (s, e) => Maximized(); SizeChanged += (s, e) => Edges(); PreviewKeyDown += Keys; ComponentDispatcher.ThreadPreprocessMessage += RawKeys; Loaded += async (s, e) => await Begin(); Closing += Leaving;
-            Deactivated += (s, e) => { CloseCards(); Play.Balance(); }; Activated += (s, e) => { WarmSoon(); Play.Balance(); };
+            Deactivated += (s, e) => { away = DateTime.UtcNow; Engine.Rested = false; CloseCards(); Play.Balance(); }; Activated += (s, e) => { WarmSoon(); Play.Balance(); };
         }
 
         void Theme(object s, UserPreferenceChangedEventArgs e) { if (e.Category == UserPreferenceCategory.General) Dispatcher.BeginInvoke(new Action(() => { if (Store.Str("theme") == "Match Windows") SettingChanged("theme"); })); }
@@ -219,6 +219,7 @@ namespace Wisp
             if (Current?.Fresh == true && Current.Core != null && address.Text == "" && startPage.Typed == "" && (DateTime.UtcNow - warmed).TotalSeconds > 60) Current.Unload();
             var others = Tabs.Where(x => x != Current && x.View != null).OrderBy(x => x.Left).ToList();
             if (!IsActive) Play.Balance();
+            await Engine.Rest(IsActive ? 0 : (DateTime.UtcNow - away).TotalSeconds);
             // During a game, tabs nobody sees or hears are paused, and the page in view is left completely alone
             if (!IsActive && Store.On("game") && Play.Game()) { foreach (var t in others) if (!t.Asleep && !t.Loading && (DateTime.UtcNow - t.Left).TotalSeconds > 30) await t.Sleep(false); await Engine.Pack(); return; }
             if (Store.On("sleep"))
@@ -241,6 +242,7 @@ namespace Wisp
             foreach (var t in others) { if (spare <= 0) break; if (!t.Asleep || (DateTime.UtcNow - t.Left).TotalSeconds < 30) continue; await t.Sleep(true); if (t.View == null) spare--; }
         }
 
+        DateTime away = DateTime.UtcNow;
         // Typing is a sign that a website is next, so the web engine gets a head start
         DateTime warmed;
         void Warm() { if (Current != null && Current.OnStart && Current.View == null) { warmed = DateTime.UtcNow; _ = Current.Ready(); } }

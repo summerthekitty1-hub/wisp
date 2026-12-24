@@ -47,6 +47,17 @@ namespace Wisp
         public class OpenTab { public string title { get; set; } public string url { get; set; } public bool active { get; set; } }
         public class Spot { public double x { get; set; } public double y { get; set; } public double w { get; set; } public double h { get; set; } public bool max { get; set; } }
 
+        // The shortcuts on the new tab page
+        public class Shortcut { public string title { get; set; } public string url { get; set; } }
+        public static List<Shortcut> Shortcuts = new List<Shortcut>();
+        public static void SaveShortcuts() => Write("shortcuts.json", Shortcuts);
+        static void LoadShortcuts()
+        {
+            var had = Read<List<Shortcut>>("shortcuts.json", Main); if (had != null) { Shortcuts = had; return; } if (Private) return;
+            // The first time, start with the sites opened most often
+            Shortcuts = History.Where(v => v.count > 2 && v.Front() != "").OrderByDescending(v => v.count).GroupBy(v => v.Front()).Select(g => g.First()).Take(8).Select(v => new Shortcut { title = Short(v.title, v.Front()), url = v.url }).ToList(); if (Shortcuts.Count > 0) SaveShortcuts();
+        }
+        static string Short(string title, string site) { var t = System.Text.RegularExpressions.Regex.Split(title ?? "", @"\s[\u00b7|\u2013\u2014:-]\s")[0].Trim(); return t == "" || t.Length > 24 || t.StartsWith("http") ? site : t; }
         public static List<Mark> Marks = new List<Mark>();
         public static List<Visit> History = new List<Visit>();
         static readonly HashSet<string> dirty = new HashSet<string>();
@@ -58,7 +69,7 @@ namespace Wisp
             values = Read<Dictionary<string, object>>("settings.json", Main) ?? values;
             Marks = Read<List<Mark>>("bookmarks.json", Main) ?? Marks;
             if (!Private) History = Read<List<Visit>>("history.json", Main) ?? History;
-            Passwords.Load();
+            LoadShortcuts(); Passwords.Load();
             saver = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
             saver.Tick += (s, e) => Flush(true);
         }

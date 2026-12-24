@@ -37,7 +37,7 @@ namespace Wisp
         void Tell() => Changed?.Invoke(this);
 
         // Sound that stopped a moment ago may only be a quiet part of a call or a stream, and a page that uses the microphone is in one
-        public DateTime Heard; bool talking, watching;
+        public bool Settled; public DateTime Heard; bool talking, watching;
         public bool InUse => Playing || talking || (DateTime.UtcNow - Heard).TotalMinutes < 10;
         public bool Lively => Playing || talking || Active && watching;
         // Videos without sound count too
@@ -225,7 +225,7 @@ namespace Wisp
         public void Hide()
         {
             var worth = Host != null && !Loading && !Asleep && still == null && Core != null && View.IsVisible && Store.Str("limit") != "No limit" && (DateTime.UtcNow - shown).TotalSeconds > 2 && MainWindow.Me.WindowState != WindowState.Minimized;
-            Left = DateTime.UtcNow; if (still != null) { MainWindow.Me.Views.Children.Remove(still); still = null; Place(); }
+            Settled = false; Left = DateTime.UtcNow; if (still != null) { MainWindow.Me.Views.Children.Remove(still); still = null; Place(); }
             if (Fresh) Unload(); else if (worth) Picture(); else if (View != null) { Place(); View.Visibility = Visibility.Hidden; if (Core != null) Core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low; }
         }
 

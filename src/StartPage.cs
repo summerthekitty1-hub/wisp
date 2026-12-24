@@ -1,9 +1,16 @@
 using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Net.Http;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 namespace Wisp
@@ -11,17 +18,20 @@ namespace Wisp
     // The new tab page. It is part of the window itself, so an empty tab needs no web engine.
     class StartPage : Grid
     {
+        const int Most = 24;
         readonly TextBox box = new TextBox { FontSize = 17 };
         readonly TextBlock hint = Look.Text(Store.Private ? "Search privately" : "Search the web", 17, "Muted"), clock = Look.Text("", 72, "Ink", FontWeights.Light);
-        readonly WrapPanel pins = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, MaxWidth = 630 };
+        readonly WrapPanel tiles = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center };
+        readonly Border area = new Border { Background = Brushes.Transparent, Margin = new Thickness(0, 26, 0, 0), Padding = new Thickness(0, 8, 0, 8), MinHeight = 120, MaxWidth = 800 };
         readonly DispatcherTimer tick = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        FrameworkElement plus; Store.Shortcut moving;
         public event Action<string> Go, Near; public event Action Typing;
         public string Typed => box.Text;
 
         public StartPage()
         {
             this.Res(BackgroundProperty, "Page"); Visibility = Visibility.Collapsed;
-            box.SetResourceReference(StyleProperty, "Plain"); System.Windows.Automation.AutomationProperties.SetName(box, "Search the web");
+            box.SetResourceReference(StyleProperty, "Plain"); AutomationProperties.SetName(box, "Search the web");
             box.TextChanged += (s, e) => { hint.Visibility = box.Text == "" ? Visibility.Visible : Visibility.Hidden; if (box.Text != "") Typing?.Invoke(); };
             box.KeyDown += (s, e) => { if (e.Key == Key.Enter && box.Text.Trim() != "") { e.Handled = true; Go?.Invoke(box.Text); } };
             hint.IsHitTestVisible = false; hint.Margin = new Thickness(3, 0, 0, 0);
@@ -30,8 +40,9 @@ namespace Wisp
             var row = new DockPanel(); row.Children.Add(icon); row.Children.Add(mid);
             var find = new Border { Height = 56, MaxWidth = 560, CornerRadius = new CornerRadius(16), BorderThickness = new Thickness(2), BorderBrush = Brushes.Transparent, Child = row, Cursor = Cursors.IBeam }.Res(Border.BackgroundProperty, "Soft");
             find.MouseLeftButtonDown += (s, e) => box.Focus(); box.GotKeyboardFocus += (s, e) => find.SetResourceReference(Border.BorderBrushProperty, "Accent"); box.LostKeyboardFocus += (s, e) => find.BorderBrush = Brushes.Transparent;
-            clock.HorizontalAlignment = HorizontalAlignment.Center; clock.Margin = new Thickness(0, 0, 0, 30); pins.Margin = new Thickness(0, 34, 0, 0);
-            var all = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(24) }; all.Children.Add(clock); all.Children.Add(find); all.Children.Add(pins);
+            clock.HorizontalAlignment = HorizontalAlignment.Center; clock.Margin = new Thickness(0, 0, 0, 30);
+            var all = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(24) }; all.Children.Add(clock); all.Children.Add(find); all.Children.Add(area); area.Child = tiles;
+            area.MouseEnter += (s, e) => ShowPlus(); area.MouseLeave += (s, e) => ShowPlus();
             if (Store.Private) { var t = Look.Text("Diglett forgets this window\u2019s history, cookies and logins when you close it. Files you download stay, and websites and your internet provider can still see what you visit.", 14, "Muted"); t.TextWrapping = TextWrapping.Wrap; t.TextAlignment = TextAlignment.Center; t.MaxWidth = 380; t.LineHeight = 21; t.Margin = new Thickness(0, 34, 0, 0); all.Children.Add(t); }
             Children.Add(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Content = all, Focusable = false });
             tick.Tick += (s, e) => Time();
@@ -39,18 +50,116 @@ namespace Wisp
         }
 
         void Time() { clock.Text = DateTime.Now.ToString(Store.On("clock24") ? "H:mm" : "h:mm"); }
+
+        List<Store.Shortcut> drawn; string look;
         public void Fill()
         {
             clock.Visibility = Store.On("clock") ? Visibility.Visible : Visibility.Collapsed; if (Store.On("clock")) { Time(); tick.Start(); } else tick.Stop();
-            pins.Children.Clear(); if (!Store.On("pins")) return;
-            foreach (var m in Store.Marks.Where(m => m.folder == null).Take(12))
+            area.Visibility = Store.On("pins") ? Visibility.Visible : Visibility.Collapsed; if (!Store.On("pins")) { tiles.Children.Clear(); drawn = null; return; }
+            // Opening a tab only builds the shortcuts again when something about them changed
+            var now = string.Join("|", Store.Shortcuts.Select(x => x.title + x.url)) + icons; if (drawn != null && look == now) { ShowPlus(); return; }
+            look = now; drawn = Store.Shortcuts; tiles.Children.Clear(); foreach (var x in Store.Shortcuts) tiles.Children.Add(Tile(x));
+            plus = null;
+            if (!Store.Private && Store.Shortcuts.Count < Most)
             {
-                var pic = Pages.SavedIcon(m.url); var name = Uri.TryCreate(m.url, UriKind.Absolute, out var u) ? u.Host : m.title; if (name.StartsWith("www.")) name = name.Substring(4); if (name == "") name = "?";
-                var face = new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(12), HorizontalAlignment = HorizontalAlignment.Center };
-                if (pic != null) { face.SetResourceReference(Border.BackgroundProperty, "Soft"); face.Child = new Image { Source = pic, Width = 24, Height = 24 }; }
-                else { face.Background = new SolidColorBrush(Look.Hex(new[] { "#A3385F", "#B24A2C", "#2F6BB0", "#6A4FB3", "#1F7A5A" }[name.Sum(c => c) % 5])); var l = Look.Text(name.Substring(0, 1).ToUpperInvariant(), 17, "Ink", FontWeights.SemiBold); l.Foreground = Brushes.White; l.HorizontalAlignment = HorizontalAlignment.Center; face.Child = l; }
-                var t = Look.Text(m.title, 13); t.MaxWidth = 88; t.Margin = new Thickness(0, 10, 0, 0); t.HorizontalAlignment = HorizontalAlignment.Center;
-                var s = new StackPanel(); s.Children.Add(face); s.Children.Add(t); var b = Look.Button(s, m.url, () => Go?.Invoke(m.url), 96, 96); System.Windows.Automation.AutomationProperties.SetName(b, m.title); b.Margin = new Thickness(4); b.MouseEnter += async (x, e) => { await System.Threading.Tasks.Task.Delay(80); if (b.IsMouseOver) Near?.Invoke(m.url); }; pins.Children.Add(b);
+                var round = new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(17), Child = Look.Icon(Look.Icons.Plus, 18), HorizontalAlignment = HorizontalAlignment.Center }.Res(Border.BackgroundProperty, "Accent"); round.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "OnAccent"); ((FrameworkElement)round.Child).SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "OnAccent");
+                var b = Look.Button(new Grid { Width = 64, Height = 64, Children = { round } }, "Add a shortcut", () => Change(null), 86, 116); b.VerticalContentAlignment = VerticalAlignment.Top; b.Padding = new Thickness(0, 10, 0, 0); b.GotKeyboardFocus += (s, e) => ShowPlus(); b.LostKeyboardFocus += (s, e) => ShowPlus(); plus = b; tiles.Children.Add(b);
+            }
+            ShowPlus(); Fetch();
+        }
+        // The + shows while the mouse is over the shortcuts, and stays while there are none yet
+        void ShowPlus() { if (plus != null) plus.Opacity = area.IsMouseOver || plus.IsKeyboardFocused || Store.Shortcuts.Count == 0 ? 1 : 0; }
+
+        FrameworkElement Tile(Store.Shortcut x)
+        {
+            var host = Host(x.url) ?? ""; var name = host.StartsWith("www.") ? host.Substring(4) : host; if (name == "") name = "?";
+            var pic = Big(host); FrameworkElement face;
+            if (pic != null) { face = new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(8), Background = new ImageBrush(pic) { Stretch = Stretch.Uniform } }; RenderOptions.SetBitmapScalingMode(face, BitmapScalingMode.HighQuality); }
+            else { var l = Look.Text(name.Substring(0, 1).ToUpperInvariant(), 18, "Ink", FontWeights.SemiBold); l.Foreground = Brushes.White; l.HorizontalAlignment = HorizontalAlignment.Center; face = new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(8), Background = new SolidColorBrush(Look.Hex(new[] { "#A3385F", "#B24A2C", "#2F6BB0", "#6A4FB3", "#1F7A5A" }[name.Sum(c => c) % 5])), Child = l }; }
+            var tile = new Border { Width = 64, Height = 64, CornerRadius = new CornerRadius(14), Child = face, HorizontalAlignment = HorizontalAlignment.Center }.Res(Border.BackgroundProperty, "Soft");
+            var t = Look.Text(x.title, 13); t.MaxWidth = 80; t.MaxHeight = 36; t.TextWrapping = TextWrapping.Wrap; t.TextAlignment = TextAlignment.Center; t.Margin = new Thickness(0, 8, 0, 0); t.HorizontalAlignment = HorizontalAlignment.Center;
+            var s = new StackPanel { VerticalAlignment = VerticalAlignment.Top }; s.Children.Add(tile); s.Children.Add(t);
+            var b = Look.Button(s, x.title + "\n" + x.url, () => Go?.Invoke(x.url), 86, 116); b.VerticalContentAlignment = VerticalAlignment.Top; b.Padding = new Thickness(0, 6, 0, 0); AutomationProperties.SetName(b, x.title);
+            var cell = new Grid { AllowDrop = true, Tag = x, Background = Brushes.Transparent }; cell.Children.Add(b);
+            var dots = Look.Button(Look.Icon("M4 9h.01M9 9h.01M14 9h.01", 16), "Edit or remove " + x.title, () => MainWindow.Me.ShortcutMenu(cell, x, this), 26, 26); dots.HorizontalAlignment = HorizontalAlignment.Right; dots.VerticalAlignment = VerticalAlignment.Top; dots.Opacity = 0; dots.SetResourceReference(Control.BackgroundProperty, "Pop"); cell.Children.Add(dots);
+            cell.MouseEnter += async (o, e) => { dots.Opacity = 1; await Task.Delay(80); if (cell.IsMouseOver && moving == null) Near?.Invoke(x.url); }; cell.MouseLeave += (o, e) => dots.Opacity = 0; dots.GotKeyboardFocus += (o, e) => dots.Opacity = 1; dots.LostKeyboardFocus += (o, e) => dots.Opacity = 0;
+            cell.PreviewMouseRightButtonUp += (o, e) => { e.Handled = true; MainWindow.Me.ShortcutMenu(cell, x, this); };
+            cell.PreviewMouseDown += (o, e) => { if (e.ChangedButton == MouseButton.Middle) { e.Handled = true; MainWindow.Me.Open(x.url, false, null); } };
+            // Drag to put them in another order
+            var from = new Point(); cell.PreviewMouseLeftButtonDown += (o, e) => from = e.GetPosition(tiles);
+            cell.PreviewMouseMove += (o, e) =>
+            {
+                if (e.LeftButton != MouseButtonState.Pressed || moving != null || Store.Private || (e.GetPosition(tiles) - from).Length < 10) return;
+                moving = x; b.ReleaseMouseCapture(); cell.Opacity = .5; try { DragDrop.DoDragDrop(cell, x.url, DragDropEffects.Move); } catch { } cell.Opacity = 1; moving = null; look = null; Store.SaveShortcuts(); Fill();
+            };
+            cell.DragOver += (o, e) =>
+            {
+                e.Handled = true; e.Effects = moving == null ? DragDropEffects.None : DragDropEffects.Move; if (moving == null || moving == x) return;
+                int a = Store.Shortcuts.IndexOf(moving), z = Store.Shortcuts.IndexOf(x); if (a < 0 || z < 0) return; var half = e.GetPosition(cell).X > cell.ActualWidth / 2; if (a < z && !half || a > z && half) return;
+                Store.Shortcuts.RemoveAt(a); Store.Shortcuts.Insert(z, moving); var el = tiles.Children[a]; tiles.Children.RemoveAt(a); tiles.Children.Insert(z, el);
+            };
+            return cell;
+        }
+
+        public void Change(Store.Shortcut x)
+        {
+            var got = Look.AskTwo(MainWindow.Me, x == null ? "Add a shortcut" : "Edit shortcut", "Website", x?.url ?? "", "Name (optional)", x?.title ?? "", x == null ? "Add" : "Save"); if (got == null) return;
+            var url = MainWindow.Address(got.Item1, out _); if (got.Item1.Trim() == "" || !Regex.IsMatch(url, "^https?://") || !Regex.IsMatch(got.Item1.Trim(), @"^https?://|\.|^localhost")) { Look.Ask(MainWindow.Me, "That isn't a website address", "Type it like youtube.com or https://www.youtube.com.", "OK", null); return; }
+            // Use the site's real front page if it's known, so the shortcut skips a redirect
+            var known = x == null || x.url != url ? Store.Known(Regex.Replace(url.ToLowerInvariant(), "^https?://(www\\.)?|/$", ""), true) : null; if (known != null) url = known.url;
+            var name = got.Item2.Trim(); if (name == "") { name = Regex.Replace(Host(url) ?? url, @"^www\.|\.(com|org|net|io|gg|tv|co|app)$", ""); if (name.Length > 0) name = char.ToUpperInvariant(name[0]) + name.Substring(1); }
+            if (x == null) Store.Shortcuts.Add(new Store.Shortcut { title = name, url = url }); else { x.title = name; x.url = url; }
+            Store.SaveShortcuts(); Fill();
+        }
+        public void Remove(Store.Shortcut x) { Store.Shortcuts.Remove(x); Store.SaveShortcuts(); Fill(); }
+
+        // ---------- sharp icons ----------
+        static string Host(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) ? u.Host : null;
+        static string BigFile(string host) => Path.Combine(Store.Main, "icons", "big-" + Regex.Replace(host, "[^a-z0-9.-]", "_") + ".png");
+        static ImageSource Big(string host) => Pages.Picture(BigFile(host), 80) ?? Pages.SavedIcon("https://" + host + "/");
+        static int icons; static readonly HashSet<string> tried = new HashSet<string>(); static bool fetching;
+        // Asks a site once for its larger icon, the one phones use, and keeps a small copy
+        async void Fetch()
+        {
+            if (fetching || Store.Private) return; fetching = true; var before = icons;
+            try
+            {
+                foreach (var x in Store.Shortcuts.ToList())
+                {
+                    var host = Host(x.url); if (host == null || File.Exists(BigFile(host)) || !tried.Add(host)) continue;
+                    try { var png = await Task.Run(() => Sharp(x.url)); if (png == null) continue; Directory.CreateDirectory(Path.GetDirectoryName(BigFile(host))); File.WriteAllBytes(BigFile(host), png); icons++; } catch { }
+                }
+            }
+            finally { fetching = false; }
+            if (icons != before && IsVisible && moving == null) Fill();
+        }
+        static async Task<byte[]> Sharp(string url)
+        {
+            using (var web = new HttpClient { Timeout = TimeSpan.FromSeconds(12), MaxResponseContentBufferSize = 6_000_000 })
+            {
+                web.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36");
+                var page = new Uri(url); var list = new List<Tuple<int, Uri>>();
+                try
+                {
+                    using (var r = await web.GetAsync(url)) { var html = await r.Content.ReadAsStringAsync(); page = r.RequestMessage.RequestUri; if (html.Length > 400_000) html = html.Substring(0, 400_000);
+                    foreach (Match m in Regex.Matches(html, "<link\\b[^>]*>", RegexOptions.IgnoreCase))
+                    {
+                        string A(string n) => Regex.Match(m.Value, "\\b" + n + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))", RegexOptions.IgnoreCase) is Match a && a.Success ? System.Net.WebUtility.HtmlDecode(a.Groups[1].Value + a.Groups[2].Value + a.Groups[3].Value) : "";
+                        var rel = A("rel").ToLowerInvariant(); if (!rel.Contains("icon") || rel.Contains("mask") || A("href") == "" || A("href").EndsWith(".svg")) continue;
+                        var n2 = int.TryParse(Regex.Match(A("sizes"), @"\d+").Value, out var size) ? size : rel.Contains("apple") ? 180 : 30; if (Uri.TryCreate(page, A("href"), out var at)) list.Add(Tuple.Create(n2 > 400 ? 90 : n2, at));
+                    } }
+                }
+                catch { }
+                list = list.OrderByDescending(l => l.Item1).Take(4).ToList(); foreach (var p in new[] { "/apple-touch-icon.png", "/favicon.ico" }) list.Add(Tuple.Create(0, new Uri(page, p)));
+                foreach (var l in list)
+                    try
+                    {
+                        if (l.Item2.Scheme != "https" && l.Item2.Scheme != "http") continue; var bytes = await web.GetByteArrayAsync(l.Item2); if (bytes.Length < 60) continue;
+                        var best = BitmapDecoder.Create(new MemoryStream(bytes), BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames.OrderByDescending(f => f.PixelWidth).First(); if (best.PixelWidth < 40 || best.PixelWidth > 2000) continue;
+                        BitmapSource small = best.PixelWidth > 96 ? new TransformedBitmap(best, new ScaleTransform(96.0 / best.PixelWidth, 96.0 / best.PixelWidth)) : (BitmapSource)best; var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(small)); using (var m = new MemoryStream()) { png.Save(m); return m.ToArray(); }
+                    }
+                    catch { }
+                return null;
             }
         }
     }
