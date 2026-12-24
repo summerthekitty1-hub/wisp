@@ -7,7 +7,7 @@ jobs:
   build:
     runs-on: windows-latest
     timeout-minutes: 30
-    env: { WISP_VERSION: 0.7.0 }
+    env: { WISP_VERSION: 0.8.0 }
     steps:
       - uses: actions/checkout@v4
       - name: Build
@@ -48,16 +48,16 @@ jobs:
         shell: pwsh
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          gh release download v0.6.1 -p Wisp-Setup.exe -D prev; Start-Process prev/Wisp-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
-          $e = "$env:LOCALAPPDATA\Programs\Wisp\Wisp.exe"; $p = Start-Process $e -PassThru; Start-Sleep 20; $p.CloseMainWindow() | Out-Null; Start-Sleep 5
-          "BEFORE UPDATE " + (Get-Item $e).VersionInfo.ProductVersion + " " + (Get-Content "$env:LOCALAPPDATA\Wisp\extensions.json" -ErrorAction Ignore) | Tee-Object -Append shots/log.txt
+          gh release download v0.7.0 -p Diglett-Setup.exe -D prev; Start-Process prev/Diglett-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
+          $e = "$env:LOCALAPPDATA\Programs\Diglett\Diglett.exe"; $p = Start-Process $e -PassThru; Start-Sleep 20; $p.CloseMainWindow() | Out-Null; Start-Sleep 5
+          "BEFORE UPDATE " + (Get-Item $e).VersionInfo.ProductVersion + " " + (Get-Content "$env:LOCALAPPDATA\Diglett\extensions.json" -ErrorAction Ignore) | Tee-Object -Append shots/log.txt
           Start-Process out/Diglett-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
-          $e = "$env:LOCALAPPDATA\Programs\Wisp\Diglett.exe"; $p = Start-Process $e -PassThru; Start-Sleep 20
+          $e = "$env:LOCALAPPDATA\Programs\Diglett\Diglett.exe"; $p = Start-Process $e -PassThru; Start-Sleep 20
           $p.Refresh(); "INSTALLED running=$(-not $p.HasExited) title=$($p.MainWindowTitle)" | Tee-Object -Append shots/log.txt
-          "AFTER UPDATE " + (Get-Item $e).VersionInfo.ProductVersion + " " + (Get-Content "$env:LOCALAPPDATA\Wisp\extensions.json" -ErrorAction Ignore) + " old blocker folder: " + (Test-Path "$env:LOCALAPPDATA\Programs\Wisp\ublock") | Tee-Object -Append shots/log.txt
-          Get-Content "$env:LOCALAPPDATA\Wisp\errors.txt" -ErrorAction Ignore | Tee-Object -Append shots/log.txt
+          "AFTER UPDATE " + (Get-Item $e).VersionInfo.ProductVersion + " " + (Get-Content "$env:LOCALAPPDATA\Diglett\extensions.json" -ErrorAction Ignore) + " old blocker folder: " + (Test-Path "$env:LOCALAPPDATA\Programs\Diglett\ublock") | Tee-Object -Append shots/log.txt
+          Get-Content "$env:LOCALAPPDATA\Diglett\errors.txt" -ErrorAction Ignore | Tee-Object -Append shots/log.txt
           "LEFTOVERS old exe $(Test-Path "$env:LOCALAPPDATA\Programs\Wisp\Wisp.exe") old shortcut $(Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Wisp.lnk") new shortcut $(Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Diglett.lnk") data $(Get-ChildItem $env:LOCALAPPDATA -Directory | Where-Object Name -match '^(Wisp|Diglett)$' | ForEach-Object Name)" | Tee-Object -Append shots/log.txt
-          $n = @(Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'msedgewebview2.exe' -and $_.CommandLine -match 'Wisp.Profile' }).Count; "MEMORY one new tab: Wisp in RAM $([int]((Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Filter "IDProcess=$($p.Id)").WorkingSetPrivate/1MB)) MB, web processes $n" | Tee-Object -Append shots/log.txt
+          $n = @(Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'msedgewebview2.exe' -and $_.CommandLine -match '(Wisp|Diglett).Profile' }).Count; "MEMORY one new tab: Wisp in RAM $([int]((Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Filter "IDProcess=$($p.Id)").WorkingSetPrivate/1MB)) MB, web processes $n" | Tee-Object -Append shots/log.txt
       - name: Compare memory with other browsers
         if: github.event_name == 'workflow_dispatch'
         shell: pwsh
@@ -66,7 +66,7 @@ jobs:
           Stop-Process -Name Diglett -Force -ErrorAction Ignore; Start-Sleep 3
           $urls = 'Formula_One','Max_Verstappen','Real_Madrid_CF','Web_browser','New_York_City' | ForEach-Object { "https://en.wikipedia.org/wiki/$_" }
           $t = "$env:TEMP\cmp"; $list = @(
-            @{ n='Wisp'; e="$env:LOCALAPPDATA\Programs\Wisp\Diglett.exe"; a=@(); m={ $_.Name -eq 'Wisp.exe' -or ($_.Name -eq 'msedgewebview2.exe' -and $_.CommandLine -match 'Wisp.Profile') } },
+            @{ n='Wisp'; e="$env:LOCALAPPDATA\Programs\Diglett\Diglett.exe"; a=@(); m={ $_.Name -eq 'Wisp.exe' -or ($_.Name -eq 'msedgewebview2.exe' -and $_.CommandLine -match '(Wisp|Diglett).Profile') } },
             @{ n='Firefox'; e='C:\Program Files\Mozilla Firefox\firefox.exe'; a=@('-no-remote','-profile',"$t\ff"); m={ $_.Name -eq 'firefox.exe' } },
             @{ n='Chrome'; e='C:\Program Files\Google\Chrome\Application\chrome.exe'; a=@("--user-data-dir=$t\ch",'--no-first-run'); m={ $_.Name -eq 'chrome.exe' } },
             @{ n='Edge'; e='C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'; a=@("--user-data-dir=$t\ed",'--no-first-run'); m={ $_.Name -eq 'msedge.exe' } })
