@@ -218,6 +218,9 @@ namespace Wisp
         public const string Helper = @"(()=>{const T=self.chrome&&chrome.tabs;if(!T||T.wisp)return;const q=T.query.bind(T),me=location.origin+'/';T.wisp=1;
 const asked=o=>o&&o.active&&(o.currentWindow||o.lastFocusedWindow||Object.keys(o).length===1);
 const find=async o=>{if(!asked(o))return q(o||{});const all=(await q({})).filter(t=>!(t.url||'').startsWith(me)&&!(t.url||'').startsWith('chrome-extension://'));const hit=all.sort((a,b)=>(b.lastAccessed||0)-(a.lastAccessed||0))[0];return hit?[Object.assign({},hit,{active:true})]:[]};
+if(!self.document){const R=chrome.runtime,make=T.create&&T.create.bind(T),opt=R.openOptionsPage&&R.openOptionsPage.bind(R),full=u=>new URL(u||'about:blank',location.origin+'/').href;const ask=(u,old)=>R.sendMessage({__open:full(u)}).then(r=>{if(r!==1)throw 0;return{id:-1,url:u}}).catch(()=>old());
+if(make)T.create=(o,cb)=>{const p=ask(o&&o.url,()=>make(o||{}));if(typeof cb!=='function')return p;p.then(cb)};
+if(opt)R.openOptionsPage=cb=>{const m=R.getManifest(),p=ask((m.options_ui&&m.options_ui.page)||m.options_page,()=>opt());if(typeof cb!=='function')return p;p.then(()=>cb())}}
 if(!self.document&&chrome.action&&chrome.action.onClicked){const E=chrome.action.onClicked,add=E.addListener.bind(E),all=[];E.addListener=f=>{all.push(f);add(f)};chrome.runtime.onMessage.addListener((m,s)=>{if(m&&m.__click&&s.id===chrome.runtime.id)find({active:true,currentWindow:true}).then(t=>all.forEach(f=>f(t[0]||{id:-1})))})}
 T.query=(o,cb)=>{const p=find(o);if(typeof cb!=='function')return p;p.then(cb)};
 if(self.document){T.create=(o,cb)=>{open(new URL((o&&o.url)||'about:blank',location.href).href);const p=Promise.resolve({id:-1,url:o&&o.url});if(typeof cb!=='function')return p;p.then(cb)}}})();";
@@ -232,7 +235,7 @@ if(self.document){T.create=(o,cb)=>{open(new URL((o&&o.url)||'about:blank',locat
 #endif
                 );
             var load = Str(back, "type") == "module" ? "import './wisp-helper.js';\nimport " + Store.Json.Serialize("./" + own) + ";\n" : "importScripts('/" + folder + "wisp-helper.js', " + Store.Json.Serialize("/" + name) + ");\n";
-            if (Map(m, "action") != null) { File.WriteAllText(Path.Combine(dir, "wisp-click.html"), "<!doctype html><script src=\"wisp-click.js\"></script>"); File.WriteAllText(Path.Combine(dir, "wisp-click.js"), "chrome.runtime.sendMessage({__click:1}).catch(()=>{});"); }
+            if (Map(m, "action") != null) { File.WriteAllText(Path.Combine(dir, "wisp-click.html"), "<!doctype html><script src=\"wisp-click.js\"></script>"); File.WriteAllText(Path.Combine(dir, "wisp-click.js"), "chrome.runtime.onMessage.addListener((m,s,r)=>{if(m&&m.__open){open(m.__open);r(1)}});chrome.runtime.sendMessage({__click:1}).catch(()=>{});"); }
             File.WriteAllText(Path.Combine(at, "wisp-worker.js"), load); back["service_worker"] = folder + "wisp-worker.js";
         }
 

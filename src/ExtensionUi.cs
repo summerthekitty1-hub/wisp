@@ -44,8 +44,8 @@ namespace Wisp
         void Press(Ext x, FrameworkElement at)
         {
             if (x.Popup != null) new ExtPopup(this, x, at).Show();
-            else if (x.Click) Tap(x);
             else if (x.Options != null) Open($"chrome-extension://{x.Id}/{x.Options.TrimStart('/')}", true, Current);
+            else if (x.Click) Tap(x);
             else OpenOwn("extensions");
         }
 
@@ -53,7 +53,7 @@ namespace Wisp
         async void Tap(Ext x)
         {
             var v = new WebView2 { Width = 10, Height = 10, Visibility = Visibility.Hidden, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
-            try { Views.Children.Add(v); await v.EnsureCoreWebView2Async(Engine.Env); v.CoreWebView2.Navigate("chrome-extension://" + x.Id + "/wisp-click.html"); await Task.Delay(2000); }
+            try { Views.Children.Add(v); await v.EnsureCoreWebView2Async(Engine.Env); v.CoreWebView2.NewWindowRequested += (o, a) => { a.Handled = true; Open(a.Uri, true, Current); }; v.CoreWebView2.Navigate("chrome-extension://" + x.Id + "/wisp-click.html"); await Task.Delay(2000); }
             catch (Exception e) { App.Log(e); }
             finally { Views.Children.Remove(v); v.Dispose(); }
         }
