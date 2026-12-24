@@ -18,6 +18,7 @@ jobs:
           $env:WISP_MODE = 'keys'
           foreach ($v in 'bold','bnew') { $env:WISP_TEST = "$pwd\$v.txt"; $p = Start-Process $v/Wisp.exe -PassThru; if (-not $p.WaitForExit(150000)) { 'TIMED OUT' | Add-Content "$v.txt"; Stop-Process -Name Wisp -Force }; Start-Sleep 3; "=== $v"; Get-Content "$v.txt"; Get-Content "$env:TEMP\wisp-selftest\errors.txt" -ErrorAction Ignore }
   youtube:
+    if: contains(github.event.head_commit.message, 'youtube')
     runs-on: windows-latest
     timeout-minutes: 30
     strategy:

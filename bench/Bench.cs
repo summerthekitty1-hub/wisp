@@ -50,6 +50,13 @@ namespace Wisp
                 keybd_event(Ctrl, 0, 0, IntPtr.Zero); await Hit(T); keybd_event(Ctrl, 0, 2, IntPtr.Zero); await Task.Delay(1200); say((Tabs.Count == had + 1 ? "ok   " : "FAIL ") + "ctrl+t with the focus stuck on the page frame, round " + round); while (Tabs.Count > had) Close(Current); await Task.Delay(800);
             }
             Open(Pages.Start, true, null); Close(Tabs[0]); await Task.Delay(800);
+            foreach (var round in new[] { 1, 2, 3 })
+            {
+                async Task Combo(byte k) { keybd_event(Ctrl, 0, 0, IntPtr.Zero); await Task.Delay(20); await Hit(k); keybd_event(Ctrl, 0, 2, IntPtr.Zero); await Task.Delay(1000); }
+                var had = Tabs.Count; await Combo(T); await Hit(0x45, 0x58, 0x41, 0x4D, 0x50, 0x4C, 0x45, 0xBE, 0x43, 0x4F, 0x4D, 0x0D); await Task.Delay(5000); var at = Current.Url; await Combo(W);
+                var state = "after closing: focus " + (Keyboard.FocusedElement?.GetType().Name ?? "none") + ", native " + (Native.GetFocus() == new WindowInteropHelper(this).Handle ? "window" : Native.GetFocus() == IntPtr.Zero ? "nowhere" : "child") + ", active " + IsActive;
+                await Combo(T); say((Tabs.Count == had + 1 ? "ok   " : "FAIL ") + "new tab, open " + at + ", close it, ctrl+t: tabs " + Tabs.Count + " want " + (had + 1) + " " + state); while (Tabs.Count > had) Close(Current); await Task.Delay(1000);
+            }
             foreach (var page in new[] { false, true })
             {
                 if (page) { Navigate("https://example.com/"); await Task.Delay(6000); Current.View.Focus(); await Task.Delay(800); }
