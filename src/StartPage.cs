@@ -57,7 +57,7 @@ namespace Wisp
             clock.Visibility = Store.On("clock") ? Visibility.Visible : Visibility.Collapsed; if (Store.On("clock")) { Time(); tick.Start(); } else tick.Stop();
             area.Visibility = Store.On("pins") ? Visibility.Visible : Visibility.Collapsed; if (!Store.On("pins")) { tiles.Children.Clear(); drawn = null; return; }
             // Opening a tab only builds the shortcuts again when something about them changed
-            var now = string.Join("|", Store.Shortcuts.Select(x => x.title + x.url)) + icons; if (drawn != null && look == now) { ShowPlus(); return; }
+            var now = string.Join("|", Store.Shortcuts.Select(x => x.title + x.url + (Pages.HasIcon(Host(x.url) ?? "") ? "+" : ""))) + icons; if (drawn != null && look == now) { ShowPlus(); return; }
             look = now; drawn = Store.Shortcuts; tiles.Children.Clear(); foreach (var x in Store.Shortcuts) tiles.Children.Add(Tile(x));
             plus = null;
             if (!Store.Private && Store.Shortcuts.Count < Most)
@@ -79,7 +79,7 @@ namespace Wisp
             var tile = new Border { Width = 64, Height = 64, CornerRadius = new CornerRadius(14), Child = face, HorizontalAlignment = HorizontalAlignment.Center }.Res(Border.BackgroundProperty, "Soft");
             var t = Look.Text(x.title, 13); t.MaxWidth = 80; t.MaxHeight = 36; t.TextWrapping = TextWrapping.Wrap; t.TextAlignment = TextAlignment.Center; t.Margin = new Thickness(0, 8, 0, 0); t.HorizontalAlignment = HorizontalAlignment.Center;
             var s = new StackPanel { VerticalAlignment = VerticalAlignment.Top }; s.Children.Add(tile); s.Children.Add(t);
-            var b = Look.Button(s, x.title + "\n" + x.url, () => Go?.Invoke(x.url), 86, 116); b.VerticalContentAlignment = VerticalAlignment.Top; b.Padding = new Thickness(0, 6, 0, 0); AutomationProperties.SetName(b, x.title);
+            var b = Look.Button(s, x.title + "\n" + x.url, () => Go?.Invoke(x.url), 86, 116); b.VerticalContentAlignment = VerticalAlignment.Top; b.Padding = new Thickness(0, 6, 0, 0); b.ToolTip = null; AutomationProperties.SetName(b, x.title);
             var cell = new Grid { AllowDrop = true, Tag = x, Background = Brushes.Transparent }; cell.Children.Add(b);
             var dots = Look.Button(Look.Icon("M4 9h.01M9 9h.01M14 9h.01", 16), "Edit or remove " + x.title, () => MainWindow.Me.ShortcutMenu(cell, x, this), 26, 26); dots.HorizontalAlignment = HorizontalAlignment.Right; dots.VerticalAlignment = VerticalAlignment.Top; dots.Opacity = 0; dots.SetResourceReference(Control.BackgroundProperty, "Pop"); cell.Children.Add(dots);
             cell.MouseEnter += async (o, e) => { dots.Opacity = 1; await Task.Delay(80); if (cell.IsMouseOver && moving == null) Near?.Invoke(x.url); }; cell.MouseLeave += (o, e) => dots.Opacity = 0; dots.GotKeyboardFocus += (o, e) => dots.Opacity = 1; dots.LostKeyboardFocus += (o, e) => dots.Opacity = 0;
@@ -151,15 +151,16 @@ namespace Wisp
                 }
                 catch { }
                 list = list.OrderByDescending(l => l.Item1).Take(4).ToList(); foreach (var p in new[] { "/apple-touch-icon.png", "/favicon.ico" }) list.Add(Tuple.Create(0, new Uri(page, p)));
+                byte[] kept = null; var most = 0;
                 foreach (var l in list)
                     try
                     {
                         if (l.Item2.Scheme != "https" && l.Item2.Scheme != "http") continue; var bytes = await web.GetByteArrayAsync(l.Item2); if (bytes.Length < 60) continue;
-                        var best = BitmapDecoder.Create(new MemoryStream(bytes), BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames.OrderByDescending(f => f.PixelWidth).First(); if (best.PixelWidth < 40 || best.PixelWidth > 2000) continue;
-                        BitmapSource small = best.PixelWidth > 96 ? new TransformedBitmap(best, new ScaleTransform(96.0 / best.PixelWidth, 96.0 / best.PixelWidth)) : (BitmapSource)best; var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(small)); using (var m = new MemoryStream()) { png.Save(m); return m.ToArray(); }
+                        var best = BitmapDecoder.Create(new MemoryStream(bytes), BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames.OrderByDescending(f => f.PixelWidth).First(); if (best.PixelWidth <= Math.Max(most, 15) || best.PixelWidth > 2000) continue; most = best.PixelWidth;
+                        BitmapSource small = best.PixelWidth > 96 ? new TransformedBitmap(best, new ScaleTransform(96.0 / best.PixelWidth, 96.0 / best.PixelWidth)) : (BitmapSource)best; var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(small)); using (var m = new MemoryStream()) { png.Save(m); kept = m.ToArray(); } if (most >= 80) return kept;
                     }
                     catch { }
-                return null;
+                return kept;
             }
         }
     }

@@ -216,7 +216,7 @@ namespace Wisp
 
         async Task SleepOld()
         {
-            if (Current?.Fresh == true && Current.Core != null && address.Text == "" && startPage.Typed == "" && (DateTime.UtcNow - warmed).TotalSeconds > 60) Current.Unload();
+            if (Current?.Fresh == true && Current.Core != null && address.Text == "" && startPage.Typed == "" && ((DateTime.UtcNow - warmed).TotalSeconds > 60 || Current.Unwanted)) Current.Unload();
             var others = Tabs.Where(x => x != Current && x.View != null).OrderBy(x => x.Left).ToList();
             if (!IsActive) Play.Balance();
             await Engine.Rest(IsActive ? 0 : (DateTime.UtcNow - away).TotalSeconds);

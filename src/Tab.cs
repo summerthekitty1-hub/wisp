@@ -92,9 +92,11 @@ namespace Wisp
         {
             if (!OnStart || Store.Private || !Store.On("early") || !url.StartsWith("https://") || guess == url) return;
             wanted = url;
-            try { await Ready(); if (wanted != url || !Fresh || !OnStart || Core == null || guess == url) return; guess = url; guessDone = guessOk = false; Place(); Core.IsMuted = true; Core.Navigate(url); }
+            try { await Ready(); if (wanted != url || !Fresh || !OnStart || Core == null || guess == url) return; guess = url; Guessed = DateTime.UtcNow; guessDone = guessOk = false; Place(); Core.IsMuted = true; Core.Navigate(url); }
             catch (Exception e) { guess = null; App.Log(e); }
         }
+        // Got ready for nothing: the mouse moved on or the address was cleared
+        public DateTime Guessed; public bool Unwanted => Fresh && guess != null && !guess.EndsWith("/generate_204") && (DateTime.UtcNow - Guessed).TotalSeconds > 10;
         // Opens a connection to the search engine while a search is being typed
         // This address answers with nothing at all, so there is no page that could show up
         public void Greet(string search) { if (guess == null && wanted == null && search.StartsWith("https://www.google.com/")) Guess("https://www.google.com/generate_204"); }
