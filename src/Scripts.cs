@@ -60,7 +60,7 @@ namespace Wisp
             return "^" + Stars(p).Replace("\\.tld", "\\.[a-z.]{2,12}") + "$";
         }
         public bool Everywhere => Shown.Any(s => s == "*" || s == "<all_urls>" || Regex.IsMatch(s, @"^(\*|https?\*?|http\*):?//\*(/\*)?$"));
-        public string Where => Everywhere ? "every website" : string.Join(", ", Shown.Select(s => Regex.Replace(Regex.Match(s, @"://([^/]*)").Groups[1].Value, @"^\*\.|^www\.|^\*", "")).Select(s => s == "" ? "some websites" : s).Distinct().Take(5));
+        public string Where => Everywhere ? "every website" : string.Join(", ", Shown.Select(s => s.StartsWith("/") ? "websites that fit a pattern" : Regex.Replace(Regex.Match(s, @"://([^/]*)").Groups[1].Value, @"^\*\.|^www\.|^\*", "")).Select(s => s == "" ? "some websites" : s).Distinct().Take(5));
         // A script may contact its own site and the ones it lists
         public bool MayReach(string host, string page) { host = host.ToLowerInvariant(); return Connect.Concat(allowed).Any(c => c == "*" || c == "self" && host == page || host == c || host.EndsWith("." + c)) || host == page; }
     }
@@ -173,14 +173,14 @@ namespace Wisp
         // The part around each script. It runs before anything on the page and keeps its own copies of what it needs, so the page can't listen in on a script or borrow its abilities.
         const string Frame = @"(run=>{'use strict';const F=/*FACTS*/;const url=location.href.split('#')[0];if(!/^(https?|file):/.test(url)||F.noframes&&top!==self)return;
 const hit=l=>l.some(r=>{try{return new RegExp(r,'i').test(url)}catch{return false}});if(!hit(F.yes)||hit(F.no))return;
-const W=window,V8=W.chrome&&chrome.webview;if(!V8)return;const post=V8.postMessage.bind(V8),str=JSON.stringify,copy=v=>v===undefined?v:JSON.parse(str(v)),apply=Reflect.apply,read=Object.getOwnPropertyDescriptor(MessageEvent.prototype,'data').get,halt=Event.prototype.stopImmediatePropagation,Resp=W.Response,Bl=W.Blob,later=setTimeout.bind(W);
+const W=window,V8=W.chrome&&chrome.webview;if(!V8)return;const post=V8.postMessage.bind(V8),str=JSON.stringify,copy=v=>v===undefined?v:JSON.parse(str(v)),apply=Reflect.apply,halt=Event.prototype.stopImmediatePropagation,Resp=W.Response,Bl=W.Blob,later=setTimeout.bind(W);
 const JP=JSON.parse,un64=atob.bind(W),en64=btoa.bind(W);
 const send=o=>post('gm:'+F.token+str(o));
 const b64=s=>{const b=un64(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u};
 const to64=u=>{let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return en64(s)};
 Object.defineProperty(W,F.door,{configurable:true,value:start=>{delete W[F.door];
 const vals=Object.assign(Object.create(null),start),watch=new Map(),asks=new Map(),menus=new Map();let n=0;
-V8.addEventListener('message',e=>{const m=apply(read,e,[]);if(!m||m.gm!==F.reply)return;apply(halt,e,[]);
+V8.addEventListener('message',e=>{const m=e.data;if(!m||m.gm!==F.reply)return;apply(halt,e,[]);
 if(m.k==='val'){const old=vals[m.key];if(m.gone)delete vals[m.key];else vals[m.key]=m.value;tell(m.key,old,m.gone?undefined:m.value,true)}
 else if(m.k==='menu'){const f=menus.get(m.id);f&&f(new MouseEvent('click'))}
 else{const a=asks.get(m.id);a&&a(m)}});
