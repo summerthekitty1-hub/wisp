@@ -24,7 +24,9 @@ namespace Wisp
 {
     partial class MainWindow : Window
     {
-        public static MainWindow Me;
+        // The window used last; there can be several, all sharing one engine
+        public static MainWindow Me; public static readonly List<MainWindow> All = new List<MainWindow>(); public static IEnumerable<Tab> Every => All.SelectMany(w => w.Tabs);
+        static Task starting; readonly bool extra;
         public readonly List<Tab> Tabs = new List<Tab>();
         readonly Stack<Store.OpenTab> closed = new Stack<Store.OpenTab>();
         public Tab Current;
@@ -50,13 +52,13 @@ namespace Wisp
         bool Bar => Store.Str("layout") == "One bar";
         bool Side => Store.Str("layout") == "Side";
 
-        public MainWindow(string[] links)
+        public MainWindow(string[] links, bool another = false)
         {
-            Me = this; startLinks = links; engine = Engine.Start(); if (!Store.Private) { Extensions.Preload(); Scripts.Load(); }
+            extra = another; if (Me == null) Me = this; All.Add(this); startLinks = links; engine = starting ?? (starting = Engine.Start()); if (!Store.Private && !extra) { Extensions.Preload(); Scripts.Load(); }
             Title = "Diglett"; FontFamily = App.Font; FontSize = 14; MinWidth = 480; MinHeight = 320; UseLayoutRounding = true;
             Icon = BitmapFrame.Create(new Uri("pack://application:,,,/Diglett;component/diglett.ico"));
             this.Res(BackgroundProperty, "Bar").Res(ForegroundProperty, "Ink");
-            var spot = Store.Private ? null : Store.Read<Store.Spot>("window.json");
+            var spot = Store.Private || extra ? null : Store.Read<Store.Spot>("window.json");
             Width = Math.Min(1280, SystemParameters.WorkArea.Width * .9); Height = Math.Min(840, SystemParameters.WorkArea.Height * .9); WindowStartupLocation = WindowStartupLocation.CenterScreen;
             if (spot != null && spot.w > 300 && spot.x + 100 < SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth && spot.x + spot.w > SystemParameters.VirtualScreenLeft + 100 && spot.y >= SystemParameters.VirtualScreenTop - 10 && spot.y + 60 < SystemParameters.VirtualScreenTop + SystemParameters.VirtualScreenHeight)
             { WindowStartupLocation = WindowStartupLocation.Manual; Left = spot.x; Top = spot.y; Width = spot.w; Height = spot.h; if (spot.max) WindowState = WindowState.Maximized; }
@@ -96,11 +98,11 @@ namespace Wisp
             Content = root;
 
             Chrome(); Arrange(); ExtensionButtons();
-            Store.Changed += SettingChanged; Extensions.Changed += () => { ExtensionButtons(); Pages.Refresh(); };
+            Store.Changed += SettingChanged; Extensions.Changed += Changed;
             SystemEvents.UserPreferenceChanged += Theme;
             sleeper.Tick += async (s, e) => await SleepOld(); sleeper.Start();
             StateChanged += (s, e) => Maximized(); SizeChanged += (s, e) => Edges(); PreviewKeyDown += Keys; ComponentDispatcher.ThreadPreprocessMessage += RawKeys; Loaded += async (s, e) => await Begin(); Closing += Leaving;
-            Deactivated += (s, e) => { away = DateTime.UtcNow; CloseCards(); Play.Balance(); }; Activated += (s, e) => { WarmSoon(); Play.Balance(); };
+            Deactivated += (s, e) => { away = DateTime.UtcNow; CloseCards(); Play.Balance(); }; Activated += (s, e) => { Me = this; WarmSoon(); Play.Balance(); };
         }
 
         void Theme(object s, UserPreferenceChangedEventArgs e) { if (e.Category == UserPreferenceCategory.General) Dispatcher.BeginInvoke(new Action(() => { if (Store.Str("theme") == "Match Windows") SettingChanged("theme"); })); }
@@ -137,6 +139,7 @@ namespace Wisp
 
         async Task Begin()
         {
+            if (extra) { DownloadsChanged(); if (Tabs.Count == 0) Open(Pages.Start, true, null); return; }
             var old = Store.Private ? null : Store.Read<List<Store.OpenTab>>("tabs.json"); if (old != null) foreach (var o in old) if (o.url?.StartsWith("wisp:") == true) o.url = "diglett:" + o.url.Substring(5); // from before the new name
             if (startLinks.Length > 0) OpenLinks(startLinks);
             else if (Store.Str("open") == "Last tabs" && old != null && old.Count > 0)
@@ -159,8 +162,8 @@ namespace Wisp
         }
         public void EngineDied()
         {
-            foreach (var t in Tabs) { t.Unload(); t.Asleep = t != Current; }
-            Engine.Started = false; Dispatcher.BeginInvoke(new Action(async () => { try { await Engine.Start(); Current?.Wake(); } catch (Exception e) { App.Log(e); } }));
+            if (!Engine.Started) return; foreach (var t in Every) { t.Unload(); t.Asleep = !t.Active; }
+            Engine.Started = false; Dispatcher.BeginInvoke(new Action(async () => { try { await Engine.Start(); foreach (var w in All.ToList()) w.Current?.Wake(); } catch (Exception e) { App.Log(e); } }));
         }
 
         // ---------- tabs ----------
@@ -191,7 +194,7 @@ namespace Wisp
             var h = new WindowInteropHelper(this).Handle; address.Focus(); if (!typing && Current != null) { address.Text = Shown(Current.Url, true); was = ""; typing = true; } address.SelectAll();
             for (var i = 0; i < 25 && IsActive && (i < 3 || address.IsKeyboardFocusWithin); i++) { if (Native.GetFocus() != h) { Native.SetFocus(h); if (!address.IsKeyboardFocusWithin) address.Focus(); } await Task.Delay(60); }
         }
-        void Add(Tab t, int at) { Tabs.Insert(at, t); t.Changed += TabChanged; Draw(); }
+        void Add(Tab t, int at) { t.Win = this; Tabs.Insert(at, t); t.Changed += TabChanged; Draw(); }
 
         public void Show(Tab t)
         {
@@ -210,6 +213,42 @@ namespace Wisp
             if (Tabs.Count == 0) { Current = null; Close(); return; }
             if (Current == t) { Current = null; Show(Tabs[Math.Min(i, Tabs.Count - 1)]); } else Draw();
         }
+        // ---------- several windows ----------
+        void NewWindow() { CloseCards(); new MainWindow(new string[0], true) { WindowStartupLocation = WindowStartupLocation.Manual, Left = Left + 40, Top = Top + 40 }.Show(); }
+        // Moves a tab here from another window, page and all
+        void Take(Tab t, int at)
+        {
+            var from = t.Win; if (from == this) return; var i = from.Tabs.IndexOf(t); var was = from.Current == t;
+            from.CloseCards(); from.Tabs.Remove(t); t.Changed -= from.TabChanged; if (was) from.Current = null; t.Move(this);
+            Add(t, Math.Max(0, Math.Min(at, Tabs.Count))); Show(t);
+            if (from.Tabs.Count == 0) { from.closing = true; from.Gone(); from.Close(); } else if (was) from.Show(from.Tabs[Math.Min(i, from.Tabs.Count - 1)]); else from.Draw();
+        }
+        void Gone() { sleeper.Stop(); SystemEvents.UserPreferenceChanged -= Theme; Store.Changed -= SettingChanged; Extensions.Changed -= Changed; ComponentDispatcher.ThreadPreprocessMessage -= RawKeys; All.Remove(this); if (Me == this && All.Count > 0) Me = All.Last(); }
+        void Changed() { ExtensionButtons(); Pages.Refresh(); }
+        // The tab left the row of tabs: it gets a window of its own that follows the mouse, on any screen, and joins another window when it is let go of over its tabs
+        void Pull(Tab t)
+        {
+            Drop(); var w = this; Native.GetCursorPos(out var c); var size = WindowState == WindowState.Maximized ? RestoreBounds.Size : new Size(ActualWidth, ActualHeight);
+            if (Tabs.Count > 1)
+            {
+                w = new MainWindow(new string[0], true) { WindowStartupLocation = WindowStartupLocation.Manual, Left = Left, Top = Top, Width = Math.Max(MinWidth, size.Width), Height = Math.Max(MinHeight, size.Height), ShowActivated = true };
+                var h0 = new WindowInteropHelper(w).EnsureHandle(); Native.PlaceAt(h0, c.X - 120, c.Y - 24); w.Take(t, 0); w.Show(); w.Activate(); Native.PlaceAt(h0, c.X - 120, c.Y - 24);
+            }
+            var h = new WindowInteropHelper(w).Handle; Native.Drag(h, c); // comes back when the mouse button is let go
+            Native.GetCursorPos(out c); var over = All.Where(x => x != w && x.WindowState != WindowState.Minimized && x.IsVisible).FirstOrDefault(x => x.OverTabs(c, out _) && Native.Under(c, h) == new WindowInteropHelper(x).Handle);
+            if (over != null && w.Tabs.Count == 1) { over.OverTabs(c, out var at); var moving = w.Tabs[0]; over.Take(moving, at); over.Activate(); }
+        }
+        bool OverTabs(Native.Spot c, out int at)
+        {
+            at = Tabs.Count; try
+            {
+                var list = Side ? (FrameworkElement)sideCol : topRow; if (!list.IsVisible) return false; var p = list.PointFromScreen(new Point(c.X, c.Y)); if (p.X < 0 || p.Y < 0 || p.X > list.ActualWidth || p.Y > list.ActualHeight) return false;
+                var row = Side ? (Panel)sideTabs : strip; for (var i = 0; i < Tabs.Count && i < row.Children.Count; i++) { var el = (FrameworkElement)row.Children[i]; var q = el.PointFromScreen(new Point(c.X, c.Y)); if (Side ? q.Y < el.ActualHeight / 2 : q.X < el.ActualWidth / 2) { at = i; break; } }
+                return true;
+            }
+            catch { return false; }
+        }
+
         void CloseMany(List<Tab> list) { if (list.Count > 1 && Store.On("warn") && !Look.Ask(this, "Close " + list.Count + " tabs?", "You can bring them back one at a time with Ctrl+Shift+T.", "Close tabs")) return; foreach (var t in list) Close(t); }
         void Reopen() { if (closed.Count > 0) Open(closed.Pop().url, true, null); }
         void Step(int by) { if (Tabs.Count > 1) Show(Tabs[(Tabs.IndexOf(Current) + by + Tabs.Count) % Tabs.Count]); }
@@ -218,9 +257,9 @@ namespace Wisp
         {
             if (Current?.Fresh == true && Current.Core != null && address.Text == "" && startPage.Typed == "" && ((DateTime.UtcNow - warmed).TotalSeconds > 60 || Current.Unwanted)) Current.Unload();
             var others = Tabs.Where(x => x != Current && x.View != null).OrderBy(x => x.Left).ToList();
-            if (!IsActive) Play.Balance(); await Engine.Clean();
+            if (!IsActive) Play.Balance(); if (Me == this) await Engine.Clean();
             // During a game, tabs nobody sees or hears are paused, and the page in view is left completely alone
-            if (!IsActive && Store.On("game") && Play.Game()) { foreach (var t in others) if (!t.Asleep && !t.Loading && (DateTime.UtcNow - t.Left).TotalSeconds > 30) await t.Sleep(false); return; }
+            if (!All.Any(w => w.IsActive) && Store.On("game") && Play.Game()) { foreach (var t in others) if (!t.Asleep && !t.Loading && (DateTime.UtcNow - t.Left).TotalSeconds > 30) await t.Sleep(false); return; }
             if (Store.On("sleep"))
             {
                 var s = Store.Str("sleepAfter"); var minutes = s.StartsWith("1 h") ? 60 : int.Parse(s.Split(' ')[0]);
@@ -329,6 +368,7 @@ namespace Wisp
             base.OnPreviewMouseMove(e); if (dragged == null) return;
             if (e.LeftButton != MouseButtonState.Pressed) { Drop(); return; }
             var p = e.GetPosition(root); if (!dragging && (p - grab).Length < 8) return; dragging = true;
+            var place = Side ? (FrameworkElement)sideCol : topRow; var q = e.GetPosition(place); if (q.X < -30 || q.Y < -30 || q.X > place.ActualWidth + 30 || q.Y > place.ActualHeight + 30) { Pull(dragged); return; }
             var list = Side ? (Panel)sideTabs : strip; var at = e.GetPosition(list); var i = Tabs.IndexOf(dragged); if (i < 0) { Drop(); return; }
             for (var n = 0; n < Tabs.Count && n < list.Children.Count; n++)
             {
@@ -417,6 +457,13 @@ namespace Wisp
         async void Leaving(object s, System.ComponentModel.CancelEventArgs e)
         {
             if (closing) return;
+            if (All.Count > 1)
+            {
+                // Other windows stay open, so only this one's tabs go
+                if (Tabs.Count > 1 && Store.On("warn") && !Look.Ask(this, "Close " + Tabs.Count + " tabs?", "This closes the window and the tabs in it. Your other windows stay open.", "Close window")) { e.Cancel = true; return; }
+                closing = true; if (!Store.Private) foreach (var t in Tabs) if (t.Url.StartsWith("http")) foreach (var w in All) if (w != this) w.closed.Push(new Store.OpenTab { title = t.Title, url = t.Url });
+                Stop(); Gone(); return;
+            }
             if (Tabs.Count > 1 && Store.On("warn") && Store.Str("open") != "Last tabs" && !Look.Ask(this, "Close " + Tabs.Count + " tabs?", "Diglett will close all of them.", "Close Diglett")) { e.Cancel = true; return; }
             if (Downloads.Busy && !Look.Ask(this, "Stop the downloads?", "Files are still downloading. Closing Diglett stops them.", "Close Diglett")) { e.Cancel = true; return; }
             if (!Store.Private)
@@ -551,7 +598,7 @@ namespace Wisp
                 else if (k == Key.L) a = FocusAddress;
                 else if (k == Key.D) a = Star;
                 else if (k == Key.H) a = () => OpenOwn("history"); else if (k == Key.J) a = () => OpenOwn("downloads"); else if (k == Key.O && sh) a = () => OpenOwn("bookmarks"); else if (k == Key.OemComma) a = () => OpenOwn("settings");
-                else if (k == Key.N) a = sh ? NewPrivate : (Action)(() => Open(Pages.Start, true, null));
+                else if (k == Key.N) a = sh ? NewPrivate : (Action)NewWindow;
                 else if (k == Key.B && sh) a = () => Store.Set("marks", !Store.On("marks"));
                 else if (k >= Key.D1 && k <= Key.D8) a = () => Show(Tabs.ElementAtOrDefault(k - Key.D1)); else if (k == Key.D9) a = () => Show(Tabs.Last());
                 else if (k == Key.R && !address.IsKeyboardFocusWithin && Current?.View?.IsKeyboardFocusWithin != true) a = Reload;
@@ -587,6 +634,7 @@ namespace Wisp
         {
             var s = new StackPanel();
             if (Current != null && Scripts.Commands.TryGetValue(Current, out var cmds)) foreach (var c in cmds.Take(12).ToList()) s.Children.Add(Look.Row(c.Name, c.By.Name.Length > 22 ? c.By.Name.Substring(0, 21) + "\u2026" : c.By.Name, () => Do(c.Run)));
+            s.Children.Add(Look.Row("New window", "Ctrl+N", () => Do(NewWindow)));
             s.Children.Add(Look.Row("New private window", "Ctrl+Shift+N", () => Do(NewPrivate)));
             s.Children.Add(Look.Row("Bookmarks", "Ctrl+Shift+O", () => Do(() => OpenOwn("bookmarks"))));
             s.Children.Add(Look.Row("History", "Ctrl+H", () => Do(() => OpenOwn("history"))));
@@ -619,6 +667,7 @@ namespace Wisp
             s.Children.Add(Look.Row(t.Muted ? "Unmute" : "Mute", "", () => Do(() => Mute(t))));
             if (t != Current && !t.Asleep) s.Children.Add(Look.Row("Put to sleep", "", () => Do(async () => { await t.Sleep(false); })));
             s.Children.Add(Look.Row("Bring back closed tab", "Ctrl+Shift+T", () => Do(Reopen)));
+            if (Tabs.Count > 1) s.Children.Add(Look.Row("Move to a new window", "", () => Do(() => { var w = new MainWindow(new string[0], true) { WindowStartupLocation = WindowStartupLocation.Manual, Left = Left + 40, Top = Top + 40, Width = WindowState == WindowState.Maximized ? RestoreBounds.Width : ActualWidth, Height = WindowState == WindowState.Maximized ? RestoreBounds.Height : ActualHeight }; w.Take(t, 0); w.Show(); })));
             if (Tabs.Count > 1) s.Children.Add(Look.Row("Close other tabs", "", () => Do(() => CloseMany(Tabs.Where(x => x != t).ToList()))));
             s.Children.Add(Look.Row("Close", "Ctrl+W", () => Do(() => Close(t))));
             Pop(at, s, 280, false);

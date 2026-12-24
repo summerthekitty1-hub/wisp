@@ -38,7 +38,7 @@ namespace Wisp
             }
             // The window does little work but should always answer at once, even while a heavy page loads
             try { using (var me = Process.GetCurrentProcess()) me.PriorityClass = ProcessPriorityClass.AboveNormal; } catch { }
-            var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
+            var app = new Application { ShutdownMode = ShutdownMode.OnLastWindowClose };
             app.DispatcherUnhandledException += (s, e) => { Log(e.Exception); e.Handled = app.MainWindow != null && app.MainWindow.IsLoaded; };
             TaskScheduler.UnobservedTaskException += (s, e) => { Log(e.Exception); e.SetObserved(); };
             // Windows remembers which code runs at the start and gets it ready on another core next time
@@ -84,7 +84,7 @@ namespace Wisp
                         using (var p = new NamedPipeServerStream(Pipe, PipeDirection.In, 1, PipeTransmissionMode.Byte))
                         {
                             p.WaitForConnection();
-                            using (var r = new StreamReader(p)) { var links = r.ReadToEnd().Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries); win.Dispatcher.BeginInvoke(new Action(() => win.OpenLinks(links))); }
+                            using (var r = new StreamReader(p)) { var links = r.ReadToEnd().Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries); win.Dispatcher.BeginInvoke(new Action(() => MainWindow.Me.OpenLinks(links))); }
                         }
                     }
                     catch { Thread.Sleep(500); }

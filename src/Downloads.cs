@@ -42,7 +42,7 @@ namespace Wisp
             };
             Tell();
         }
-        static void Tell() { MainWindow.Me.DownloadsChanged(); Pages.Refresh(); }
+        static void Tell() { foreach (var w in MainWindow.All) w.DownloadsChanged(); Pages.Refresh(); }
 
         public static void Act(string id, string what)
         {

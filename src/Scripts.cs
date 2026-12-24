@@ -143,7 +143,7 @@ namespace Wisp
         }
 
         // ---------- putting scripts into pages ----------
-        static async Task Everywhere() { foreach (var t in MainWindow.Me.Tabs.ToList()) if (t.Core != null) try { await Attach(t.Core); } catch (Exception e) { App.Log(e); } }
+        static async Task Everywhere() { foreach (var t in MainWindow.Every.ToList()) if (t.Core != null) try { await Attach(t.Core); } catch (Exception e) { App.Log(e); } }
         public static async Task Attach(CoreWebView2 c)
         {
             if (Store.Private) return; var mine = tied.GetOrCreateValue(c);
@@ -156,7 +156,7 @@ namespace Wisp
         static async void Freshen(Script s)
         {
             stale.Add(s); if (waiting) return; waiting = true; await Task.Delay(60); waiting = false; var list = stale.ToList(); stale.Clear();
-            foreach (var t in MainWindow.Me.Tabs.ToList())
+            foreach (var t in MainWindow.Every.ToList())
                 foreach (var x in list) try { if (t.Core == null || !tied.TryGetValue(t.Core, out var mine) || !mine.values.TryGetValue(x.id, out var old)) continue; t.Core.RemoveScriptToExecuteOnDocumentCreated(old); mine.values[x.id] = await t.Core.AddScriptToExecuteOnDocumentCreatedAsync(Opening(x)); } catch (Exception e) { App.Log(e); }
         }
         static string J(object o) => Store.Json.Serialize(o).Replace("\u2028", "\\u2028").Replace("\u2029", "\\u2029");
@@ -237,7 +237,7 @@ switch(F.when){case'document-start':when(()=>document.documentElement,go);break;
                 {
                     case "set": s.Values[S("key")] = m["value"]; Changed(t, s, S("key"), false); break;
                     case "del": s.Values.Remove(S("key")); Changed(t, s, S("key"), true); break;
-                    case "tab": if (Regex.IsMatch(S("url"), "^https?://", RegexOptions.IgnoreCase)) MainWindow.Me.Open(S("url"), !(bool)m["back"], t); break;
+                    case "tab": if (Regex.IsMatch(S("url"), "^https?://", RegexOptions.IgnoreCase)) t.Win.Open(S("url"), !(bool)m["back"], t); break;
                     case "clip": Clipboard.SetText(S("text") == "" ? " " : S("text")); break;
                     case "note": MainWindow.Me.Note(S("title"), S("text")); break;
                     case "menu": { var l = Commands.GetOrCreateValue(t); l.RemoveAll(c => c.By == s && c.Id == S("id")); if (l.Count < 60) l.Add(new Command { Id = S("id"), Name = S("name"), By = s, Run = () => answer(Say("menu")) }); break; }
@@ -251,7 +251,7 @@ switch(F.when){case'document-start':when(()=>document.documentElement,go);break;
         static void Changed(Tab from, Script s, string key, bool gone)
         {
             var o = new Dictionary<string, object> { ["gm"] = s.Reply, ["k"] = "val", ["key"] = key, ["gone"] = gone, ["value"] = gone ? null : s.Values[key] }; var json = J(o);
-            foreach (var t in MainWindow.Me.Tabs) if (t != from && t.Core != null && !t.Internal) try { t.Core.PostWebMessageAsJson(json); } catch { }
+            foreach (var t in MainWindow.Every) if (t != from && t.Core != null && !t.Internal) try { t.Core.PostWebMessageAsJson(json); } catch { }
             Freshen(s); if (!later.TryGetValue(s, out var timer)) { later[s] = timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) }; timer.Tick += (a, b) => { timer.Stop(); Keep(s); }; } timer.Stop(); timer.Start();
         }
         static readonly Dictionary<Script, DispatcherTimer> later = new Dictionary<Script, DispatcherTimer>();

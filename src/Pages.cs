@@ -73,7 +73,7 @@ namespace Wisp
 
         public static void Refresh()
         {
-            var tabs = MainWindow.Me.Tabs.Where(t => t.Internal && t.Core != null && !t.Core.IsSuspended).ToList(); if (tabs.Count == 0) return;
+            var tabs = MainWindow.Every.Where(t => t.Internal && t.Core != null && !t.Core.IsSuspended).ToList(); if (tabs.Count == 0) return;
             var json = Store.Json.Serialize(State());
             foreach (var t in tabs) try { t.Core.PostWebMessageAsJson(json); } catch { }
         }
@@ -84,7 +84,7 @@ namespace Wisp
             {
                 var m = Store.Json.Deserialize<Dictionary<string, object>>(json);
                 string S(string k) => m.TryGetValue(k, out var v) ? v as string : null;
-                var win = MainWindow.Me; var x = Extensions.All.FirstOrDefault(e => e.Id == S("id"));
+                var win = t.Win; var x = Extensions.All.FirstOrDefault(e => e.Id == S("id"));
                 switch (S("c"))
                 {
                     case "set": Store.Set(S("k"), m["v"]); break;

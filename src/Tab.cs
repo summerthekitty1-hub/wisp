@@ -30,7 +30,8 @@ namespace Wisp
 
         public CoreWebView2 Core => View?.CoreWebView2;
         public bool Internal => Url.StartsWith("diglett:");
-        public bool Active => MainWindow.Me.Current == this;
+        public MainWindow Win = MainWindow.Me; // the window this tab is in right now
+        public bool Active => Win.Current == this;
         public bool Fresh; // the engine is warmed up for this tab, but no page has opened yet
         public bool OnStart => Url.StartsWith(Pages.Start) && (View == null || Fresh);
         public string Host => Uri.TryCreate(Url, UriKind.Absolute, out var u) && u.Scheme.StartsWith("http") ? u.Host : null;
@@ -47,9 +48,9 @@ namespace Wisp
 
         async Task Make()
         {
-            Fresh = Url.StartsWith(Pages.Start); await MainWindow.Me.Engined;
+            Fresh = Url.StartsWith(Pages.Start); await Win.Engined;
             var v = new WebView2 { DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, Look.PageColor.R, Look.PageColor.G, Look.PageColor.B), Visibility = Visibility.Hidden };
-            View = v; Place(); MainWindow.Me.Views.Children.Add(v);
+            View = v; Place(); Win.Views.Children.Add(v);
             try { await v.EnsureCoreWebView2Async(Engine.Env); } catch when (View != v) { return; } // closed before it was ready
             if (View != v) return;
             var c = v.CoreWebView2; var s = c.Settings;
@@ -74,18 +75,18 @@ namespace Wisp
             c.NavigationCompleted += Completed;
             c.FaviconChanged += (o, e) => { if (guess == null) ReadIcon(); };
             c.IsDocumentPlayingAudioChanged += (o, e) => { if (guess != null) return; Playing = c.IsDocumentPlayingAudio; Heard = DateTime.UtcNow; Tell(); Play.Balance(); };
-            c.ContainsFullScreenElementChanged += (o, e) => { if (Active) MainWindow.Me.FullScreen(c.ContainsFullScreenElement); };
-            c.WindowCloseRequested += (o, e) => { if (guess == null) MainWindow.Me.Close(this); };
+            c.ContainsFullScreenElementChanged += (o, e) => { if (Active) Win.FullScreen(c.ContainsFullScreenElement); };
+            c.WindowCloseRequested += (o, e) => { if (guess == null) Win.Close(this); };
             c.NewWindowRequested += NewWindow;
             c.PermissionRequested += Permission;
             c.DownloadStarting += (o, e) => { if (guess != null) e.Cancel = true; else Downloads.Begin(this, e); };
             c.ProcessFailed += Failed;
-            v.GotFocus += (o, e) => MainWindow.Me.CloseCards();
+            v.GotFocus += (o, e) => Win.CloseCards();
         }
 
         static async void LoadExtensions() { try { await Extensions.Start(); } catch (Exception e) { App.Log(e); } }
 
-        async void ReadIcon() { var c = Core; if (c == null) return; if (string.IsNullOrEmpty(c.FaviconUri)) { Icon = null; Tell(); return; } var from = asked; var fresh = Host != null && !Pages.HasIcon(Host); try { using (var png = await c.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png)) Icon = Pages.KeepIcon(Host, png, from); if (fresh && Icon != null && Store.Marks.Any(m => m.url.Contains("//" + Host + "/"))) MainWindow.Me.MarksBar(); } catch { Icon = null; } Tell(); }
+        async void ReadIcon() { var c = Core; if (c == null) return; if (string.IsNullOrEmpty(c.FaviconUri)) { Icon = null; Tell(); return; } var from = asked; var fresh = Host != null && !Pages.HasIcon(Host); try { using (var png = await c.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png)) Icon = Pages.KeepIcon(Host, png, from); if (fresh && Icon != null && Store.Marks.Any(m => m.url.Contains("//" + Host + "/"))) Win.MarksBar(); } catch { Icon = null; } Tell(); }
 
         // Gets a likely page ready while its address is still being typed
         public async void Guess(string url)
@@ -107,7 +108,7 @@ namespace Wisp
         {
             Fresh = false; Url = Core.Source.StartsWith("http") ? Core.Source : url; Title = string.IsNullOrWhiteSpace(Core.DocumentTitle) ? Url : Core.DocumentTitle; Icon = Pages.SavedIcon(Url); Loading = !guessDone; Core.IsMuted = Muted;
             if (guessDone) { Opened = DateTime.UtcNow; Store.Visited(Title, Url); ReadIcon(); var at = nav; Passwords.Watch(this, () => nav == at); }
-            Place(); Tell(); if (Active) MainWindow.Me.FocusPage(this);
+            Place(); Tell(); if (Active) Win.FocusPage(this);
         }
         // Loads the page behind a link the mouse rests on, so a click opens it from the cache. Only plain links within the same site.
         const string Early = @"if(top===self&&location.protocol==='https:'){let t;const seen=new Set;addEventListener('pointerover',e=>{clearTimeout(t);const a=e.pointerType==='mouse'&&e.target.closest&&e.target.closest('a[href]');if(!a)return;t=setTimeout(()=>{try{const u=new URL(a.href),p=u.pathname;if(!a.matches(':hover')||u.origin!==location.origin||u.search||p===location.pathname||seen.has(p)||seen.size>39||a.hasAttribute('download')||/log-?_?(out|off)|sign-?_?(out|off)|delete|remove|unsub|cart|basket|checkout|confirm|vote|\/api\/|\.(?!html?$)[a-z0-9]{2,5}$/i.test(p))return;seen.add(p);const l=document.createElement('link');l.rel='prefetch';l.as='document';l.href=u.href;document.head.append(l)}catch{}},70)},{passive:true,capture:true})}";
@@ -126,12 +127,12 @@ namespace Wisp
             try
             {
                 var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.StreamSource = new MemoryStream(shot); b.EndInit(); b.Freeze();
-                still = new Image { Source = b, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top }; MainWindow.Me.Views.Children.Add(still); Place(); var mine = still;
-                MainWindow.Me.Dispatcher.InvokeAsync(async () => { await Task.Delay(4000); if (still == mine) Uncover(); });
+                still = new Image { Source = b, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top }; Win.Views.Children.Add(still); Place(); var mine = still;
+                Win.Dispatcher.InvokeAsync(async () => { await Task.Delay(4000); if (still == mine) Uncover(); });
             }
             catch (Exception e) { App.Log(e); }
         }
-        void Uncover() { again = false; if (still == null) return; MainWindow.Me.Views.Children.Remove(still); still = null; Place(); }
+        void Uncover() { again = false; if (still == null) return; Win.Views.Children.Remove(still); still = null; Place(); }
         async void Drawn(object o, CoreWebView2DOMContentLoadedEventArgs e)
         {
             if (guess != null) return;
@@ -162,13 +163,13 @@ namespace Wisp
                 if (Scripts.IsLink(url)) { Scripts.Install(url); return; }
                 wanted = null; var had = guess; guess = null; if (url != Url) Uncover();
                 if (had != null && had == url && Core != null && (!guessDone || guessOk)) { Adopt(url); return; }
-                if (had != null && Core != null) { stale = true; unsaid = !had.EndsWith("/generate_204"); Core.IsMuted = Muted; var v = View; _ = MainWindow.Me.Dispatcher.InvokeAsync(async () => { await Task.Delay(5000); if (View == v) Said(); }); }
+                if (had != null && Core != null) { stale = true; unsaid = !had.EndsWith("/generate_204"); Core.IsMuted = Muted; var v = View; _ = Win.Dispatcher.InvokeAsync(async () => { await Task.Delay(5000); if (View == v) Said(); }); }
                 ours = url.StartsWith("diglett:"); Url = url;
                 if (OnStart) { Title = "New tab"; Icon = null; Tell(); return; }
                 Fresh = false; began = true; Tell();
                 await Ready(); if (Core == null) return;
                 ours = url.StartsWith("diglett:"); Fresh = false; Core.Navigate(url); Place(); Tell();
-                if (Active && !url.StartsWith(Pages.Start)) MainWindow.Me.FocusPage(this);
+                if (Active && !url.StartsWith(Pages.Start)) Win.FocusPage(this);
             }
             catch (Exception e) { App.Log(e); }
         }
@@ -204,7 +205,7 @@ namespace Wisp
             try
             {
                 var quiet = (Native.Held.HasFlag(ModifierKeys.Control) || Native.MiddleClicked()) && !Store.On("switchTo") && !Native.Held.HasFlag(ModifierKeys.Shift);
-                var t = MainWindow.Me.Open(null, !quiet, this); t.Url = e.Uri; t.Title = e.Uri;
+                var t = Win.Open(null, !quiet, this); t.Url = e.Uri; t.Title = e.Uri;
                 await t.Ready(); e.NewWindow = t.Core;
             }
             catch (Exception x) { App.Log(x); }
@@ -223,13 +224,13 @@ namespace Wisp
         void Failed(object o, CoreWebView2ProcessFailedEventArgs e)
         {
             if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited || e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited)
-                MainWindow.Me.Dispatcher.BeginInvoke(new Action(() => { Unload(); if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) MainWindow.Me.EngineDied(); else if (Active) Wake(); }));
+                Win.Dispatcher.BeginInvoke(new Action(() => { Unload(); if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) Win.EngineDied(); else if (Active) Wake(); }));
         }
 
         public void Hide()
         {
-            var worth = Host != null && !Loading && !Asleep && still == null && Core != null && View.IsVisible && Store.Str("limit") != "No limit" && (MainWindow.Me.Tabs.Count(t => t.View != null) > 6 || Native.RamUsed() > 85) && (DateTime.UtcNow - shown).TotalSeconds > 2 && MainWindow.Me.WindowState != WindowState.Minimized;
-            Cleaned = false; Left = DateTime.UtcNow; if (still != null) { MainWindow.Me.Views.Children.Remove(still); still = null; Place(); }
+            var worth = Host != null && !Loading && !Asleep && still == null && Core != null && View.IsVisible && Store.Str("limit") != "No limit" && (Win.Tabs.Count(t => t.View != null) > 6 || Native.RamUsed() > 85) && (DateTime.UtcNow - shown).TotalSeconds > 2 && Win.WindowState != WindowState.Minimized;
+            Cleaned = false; Left = DateTime.UtcNow; if (still != null) { Win.Views.Children.Remove(still); still = null; Place(); }
             if (Fresh) Unload(); else if (worth) Picture(); else if (View != null) { Place(); View.Visibility = Visibility.Hidden; if (Core != null) Core.MemoryUsageTargetLevel = Native.Lowering ? CoreWebView2MemoryUsageTargetLevel.Low : CoreWebView2MemoryUsageTargetLevel.Normal; }
         }
 
@@ -243,7 +244,7 @@ namespace Wisp
                 if (View == null)
                 {
                     making = null; var url = Url; again = shot != null; Cover();
-                    if (still != null) { await MainWindow.Me.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Background); if (!Active || View != null || Url != url) return; }
+                    if (still != null) { await Win.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Background); if (!Active || View != null || Url != url) return; }
                     Asleep = false; Go(url); Place(); return;
                 }
                 Cover(); Place();
@@ -276,10 +277,17 @@ namespace Wisp
             catch { }
         }
 
+        // Takes the page along when the tab moves to another window. Nothing is loaded again.
+        public void Move(MainWindow to)
+        {
+            if (still != null) { Win.Views.Children.Remove(still); still = null; } if (View != null) Win.Views.Children.Remove(View);
+            Win = to; if (View != null) { to.Views.Children.Add(View); Place(); }
+        }
+
         public void Unload()
         {
-            var v = View; View = null; making = null; Fresh = false; guess = wanted = null; stale = unsaid = false; if (still != null) { MainWindow.Me.Views.Children.Remove(still); still = null; } Loading = Playing = false;
-            if (v != null) { MainWindow.Me.Views.Children.Remove(v); v.Dispose(); }
+            var v = View; View = null; making = null; Fresh = false; guess = wanted = null; stale = unsaid = false; if (still != null) { Win.Views.Children.Remove(still); still = null; } Loading = Playing = false;
+            if (v != null) { Win.Views.Children.Remove(v); v.Dispose(); }
         }
     }
 
@@ -314,6 +322,22 @@ namespace Wisp
         [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern IntPtr OpenProcess(int access, bool inherit, int id);
         [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
         public static bool Lowering = true;
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] public struct Spot { public int X, Y; }
+        [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool GetCursorPos(out Spot p);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int t, uint f);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool ReleaseCapture();
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, int m, IntPtr w, IntPtr l);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr GetTopWindow(IntPtr h);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, int c);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] struct Box { public int L, T, R, B; }
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Box b);
+        public static void PlaceAt(IntPtr h, int x, int y) => SetWindowPos(h, IntPtr.Zero, x, y, 0, 0, 0x15);
+        // Hands the window to Windows as if its title bar was grabbed, so snapping and other screens work as usual
+        public static void Drag(IntPtr h, Spot c) { ReleaseCapture(); if (GetAsyncKeyState(1) < 0 || GetAsyncKeyState(2) < 0) SendMessage(h, 0xA1, (IntPtr)2, (IntPtr)((c.Y << 16) | (c.X & 0xFFFF))); }
+        // The topmost window at a spot, not counting one of them
+        public static IntPtr Under(Spot c, IntPtr not) { for (var h = GetTopWindow(IntPtr.Zero); h != IntPtr.Zero; h = GetWindow(h, 2)) if (h != not && IsWindowVisible(h) && (GetWindowLong(h, -20) & 0x20) == 0 && GetWindowRect(h, out var b) && c.X >= b.L && c.X < b.R && c.Y >= b.T && c.Y < b.B) return h; return IntPtr.Zero; }
         [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] struct Ram { public int Size, Load; public ulong A, B, C, D, E, F, G; }
         [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx(ref Ram r);
         public static int RamUsed() { var r = new Ram { Size = 64 }; return GlobalMemoryStatusEx(ref r) ? r.Load : 0; }

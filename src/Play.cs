@@ -22,17 +22,17 @@ namespace Wisp
             {
                 do
                 {
-                    again = false; var win = MainWindow.Me; var keep = new HashSet<int>();
-                    if (Engine.Env != null && Store.On("game") && !win.IsActive)
+                    again = false; var keep = new HashSet<int>();
+                    if (Engine.Env != null && Store.On("game") && !MainWindow.All.Any(w => w.IsActive))
                     {
-                        if (win.Current != null) await win.Current.Watch();
-                        var tops = new HashSet<uint>(win.Tabs.Where(t => t.Core != null && t.Lively).Select(t => t.Core.FrameId));
+                        foreach (var w in MainWindow.All.ToList()) if (w.Current != null) await w.Current.Watch();
+                        var tops = new HashSet<uint>(MainWindow.Every.Where(t => t.Core != null && t.Lively).Select(t => t.Core.FrameId));
                         if (tops.Count > 0)
                             foreach (var p in await Engine.Env.GetProcessExtendedInfosAsync())
                             {
                                 var k = p.ProcessInfo.Kind; if (k == CoreWebView2ProcessKind.Renderer ? p.AssociatedFrameInfos.Any(f => { while (f.ParentFrameInfo != null) f = f.ParentFrameInfo; return tops.Contains(f.FrameId); }) : k == CoreWebView2ProcessKind.Browser || k == CoreWebView2ProcessKind.Gpu || k == CoreWebView2ProcessKind.Utility) keep.Add(p.ProcessInfo.ProcessId);
                             }
-                        if (win.IsActive) keep.Clear();
+                        if (MainWindow.All.Any(w => w.IsActive)) keep.Clear();
                     }
                     foreach (var id in held.Keys.Where(i => !keep.Contains(i)).ToList()) { Set(id, held[id].was, false); held.Remove(id); }
                     foreach (var id in keep) { var was = Set(id, 0x8000, true); if (was != 0 && !held.ContainsKey(id)) held[id] = new Held { was = was }; }

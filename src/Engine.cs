@@ -23,7 +23,7 @@ namespace Wisp
         static CoreWebView2 Live()
         {
             var w = MainWindow.Me; if (w.Current?.Core != null) return w.Current.Core;
-            return w.Tabs.Select(t => t.Core).FirstOrDefault(c => c != null);
+            return MainWindow.Every.Select(t => t.Core).FirstOrDefault(c => c != null);
         }
 
         public static async Task Start()
@@ -58,8 +58,8 @@ namespace Wisp
             try
             {
                 var win = MainWindow.Me; var now = win.Current; if (Env == null) return;
-                foreach (var t in win.Tabs.ToList()) if (Cleaning && t != now && !t.Cleaned && t.Core != null && !t.Loading && !t.Asleep && !t.Core.IsSuspended && (DateTime.UtcNow - t.Left).TotalSeconds > 5) { t.Cleaned = true; await Task.WhenAny(t.Core.CallDevToolsProtocolMethodAsync("HeapProfiler.collectGarbage", "{}"), Task.Delay(1500)); }
-                if (!Purging || now?.Core == null || now.Loading || now.Fresh || now.Opened == DateTime.MaxValue || now.Opened < purged && (DateTime.UtcNow - purged).TotalMinutes < 5 || (DateTime.UtcNow - now.Opened).TotalSeconds < 5 || Native.IdleSeconds() < 3 || win.Tabs.Any(t => t.Lively)) return;
+                foreach (var t in MainWindow.Every.ToList()) if (Cleaning && !t.Active && !t.Cleaned && t.Core != null && !t.Loading && !t.Asleep && !t.Core.IsSuspended && (DateTime.UtcNow - t.Left).TotalSeconds > 5) { t.Cleaned = true; await Task.WhenAny(t.Core.CallDevToolsProtocolMethodAsync("HeapProfiler.collectGarbage", "{}"), Task.Delay(1500)); }
+                if (!Purging || now?.Core == null || now.Loading || now.Fresh || now.Opened == DateTime.MaxValue || now.Opened < purged && (DateTime.UtcNow - purged).TotalMinutes < 5 || (DateTime.UtcNow - now.Opened).TotalSeconds < 5 || Native.IdleSeconds() < 3 || MainWindow.Every.Any(t => t.Lively)) return;
                 purged = DateTime.UtcNow; await Task.WhenAny(now.Core.CallDevToolsProtocolMethodAsync("Memory.simulatePressureNotification", "{\"level\":\"critical\"}"), Task.Delay(1500));
             }
             catch (Exception e) { App.Log(e); }
