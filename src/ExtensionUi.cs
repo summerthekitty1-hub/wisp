@@ -82,6 +82,9 @@ namespace Wisp
                     await view.EnsureCoreWebView2Async(Engine.Env); var c = view.CoreWebView2; c.Settings.AreDefaultContextMenusEnabled = false; c.Settings.IsStatusBarEnabled = false;
                     c.NewWindowRequested += (o, a) => { a.Handled = true; owner.Open(a.Uri, true, owner.Current); Shut(); }; c.WindowCloseRequested += (o, a) => Shut();
                     await c.AddScriptToExecuteOnDocumentCreatedAsync(Extensions.Helper);
+#if SELFTEST
+                    await c.AddScriptToExecuteOnDocumentCreatedAsync("window.__e=[];addEventListener('error',e=>__e.push('ERR '+e.message));addEventListener('unhandledrejection',e=>__e.push('REJ '+((e.reason&&(e.reason.message||e.reason))+'')))");
+#endif
                     c.Navigate($"chrome-extension://{x.Id}/{x.Popup.TrimStart('/')}");
                     for (var i = 0; i < 40 && !gone; i++)
                     {

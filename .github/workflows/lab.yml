@@ -3,6 +3,37 @@ on:
   push: { branches: [lab] }
 permissions: { contents: write }
 jobs:
+  ext:
+    if: contains(github.event.head_commit.message, 'ext')
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: |
+          dotnet build Wisp.csproj -c Release -p:SelfTest=true -p:Bench=true -o bnew -v q; if ($LASTEXITCODE) { exit 1 }
+          New-Item -ItemType Directory pics -Force | Out-Null; $env:WISP_MODE = 'ext'; $env:WISP_TEST = "$pwd\pics\log.txt"
+          $p = Start-Process bnew/Wisp.exe -PassThru; if (-not $p.WaitForExit(900000)) { 'TIMED OUT' | Add-Content pics/log.txt; Stop-Process -Name Wisp -Force }
+          Copy-Item "$env:TEMP\wisp-selftest\errors.txt" pics/errors.txt -ErrorAction Ignore
+          "=== tabs"; Get-Content pics/log.txt; Get-Content pics/errors.txt -ErrorAction Ignore
+      - if: always()
+        shell: bash
+        run: |
+          cd pics; git init -q -b lab-results; git add -A; git -c user.name=wisp -c user.email=wisp@users.noreply.github.com commit -qm "Lab pictures"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" lab-results
+  smooth:
+    if: contains(github.event.head_commit.message, 'smooth')
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: |
+          dotnet build Wisp.csproj -c Release -p:SelfTest=true -p:Bench=true -o bnew -v q; if ($LASTEXITCODE) { exit 1 }
+          New-Item -ItemType Directory pics -Force | Out-Null; $env:WISP_MODE = 'smooth'; $env:WISP_TEST = "$pwd\pics\log.txt"
+          $p = Start-Process bnew/Wisp.exe -PassThru; if (-not $p.WaitForExit(400000)) { 'TIMED OUT' | Add-Content pics/log.txt; Stop-Process -Name Wisp -Force }
+          Copy-Item "$env:TEMP\wisp-selftest\errors.txt" pics/errors.txt -ErrorAction Ignore
+          "=== tabs"; Get-Content pics/log.txt; Get-Content pics/errors.txt -ErrorAction Ignore
   game:
     if: contains(github.event.head_commit.message, 'game')
     runs-on: windows-latest

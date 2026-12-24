@@ -23,6 +23,8 @@ namespace Wisp
             void Say(string s) => File.AppendAllText(to, s + "\r\n");
             Store.Set("warn", false);
             if (Environment.GetEnvironmentVariable("WISP_MODE") == "game") { try { await Gaming(Say); } catch (Exception e) { Say("Z FAIL " + e); } Process.GetProcessesByName("fakegame").ToList().ForEach(p => p.Kill()); Close(); return; }
+            if (Environment.GetEnvironmentVariable("WISP_MODE") == "ext") { try { await Exts(Say, to); } catch (Exception e) { Say("Z FAIL " + e); } Close(); return; }
+            if (Environment.GetEnvironmentVariable("WISP_MODE") == "smooth") { try { await Smooth(Say); } catch (Exception e) { Say("Z FAIL " + e); } Close(); return; }
             if (Environment.GetEnvironmentVariable("WISP_MODE") == "perf") { Say("Z speed engine ready after start " + (int)(DateTime.Now - Process.GetCurrentProcess().StartTime).TotalMilliseconds + "ms"); try { await Perf(Say, to); } catch (Exception e) { Say("Z FAIL " + e); } Close(); return; }
             if (Environment.GetEnvironmentVariable("WISP_MODE") == "tabs") { try { await Speed(Say, to); } catch (Exception e) { Say("Z FAIL " + e); } Close(); return; }
             if (Environment.GetEnvironmentVariable("WISP_MODE") == "keys") { try { await PressKeys(Say); } catch (Exception e) { Say("FAIL " + e); } Close(); return; }
@@ -42,6 +44,49 @@ namespace Wisp
             async Task Frames(string n) { var q = "(()=>{const v=document.querySelector('video');if(!v)return'no video';const p=v.getVideoPlaybackQuality();return [v.currentTime.toFixed(1),p.totalVideoFrames,p.droppedVideoFrames].join(' ')})()"; Say("video " + n + " " + await Js(q)); }
             await Frames("start"); await Task.Delay(10000); await Frames("10s normal"); await Trim(); await Task.Delay(500); await Frames("just after trim"); await Task.Delay(7000); await Frames("10s with trim"); Mem("video");
             Close();
+        }
+
+        async Task Exts(Action<string> say, string to)
+        {
+            Activate(); await Task.Delay(1500); Navigate("https://www.youtube.com/watch?v=aqz-KE-bpKQ"); await Task.Delay(6000); var shot = 0;
+            foreach (var line in System.IO.File.ReadAllLines("bench/extensions.txt").Where(l => l.Trim() != ""))
+            {
+                var id = line.Split(' ')[0]; var name = line.Substring(33); Ext x = null;
+                try
+                {
+                    var got = await Extensions.Fetch(id); x = await Extensions.Add(got.Item1, id); await Task.Delay(3500); var popup = "no popup"; var log = "";
+                    foreach (var t in Tabs.Skip(1).ToList()) Close(t);
+                    if (x.Popup != null)
+                    {
+                        var p = new ExtPopup(this, x, menu); p.Show(); await Task.Delay(4500);
+                        popup = await p.Ask("(async()=>{const s=await (chrome.storage?chrome.storage.local.get('__err'):{});return JSON.stringify({text:(document.body&&document.body.innerText||'').replace(/\\s+/g,' ').slice(0,90),nodes:document.querySelectorAll('*').length,popup:(window.__e||[]).slice(0,4),worker:(s.__err||['?']).slice(0,6)})})()"); popup = popup.Replace("\\\"", "'"); var i = popup.IndexOf("'text'"); if (i > 0) popup = popup.Substring(i);
+                        try { var s = System.Windows.Forms.Screen.PrimaryScreen.Bounds; using (var b = new System.Drawing.Bitmap(s.Width, s.Height)) { using (var g = System.Drawing.Graphics.FromImage(b)) g.CopyFromScreen(s.Location, System.Drawing.Point.Empty, s.Size); b.Save(Path.Combine(Path.GetDirectoryName(to), $"pic-{++shot:00}-{name.Replace(' ', '_')}.png")); } } catch { } p.Close();
+                    }
+                    say("X " + name + " " + x.Version + ": " + popup + log);
+                }
+                catch (Exception e) { say("X FAIL " + name + ": " + e.Message); }
+                finally { if (x != null) try { await Extensions.Remove(x); } catch (Exception e) { say("X remove " + e.Message); } }
+            }
+            say("X done");
+        }
+        // Holds the window's own thread to account: how late it answers while things happen, and how evenly pages scroll
+        async Task Smooth(Action<string> say)
+        {
+            Activate(); Store.Set("limit", "200 MB"); await Task.Delay(1500); long worst = 0; var late = new System.Collections.Generic.List<long>(); var stop = false;
+            var beat = new System.Threading.Thread(() => { while (!stop) { var w = Stopwatch.StartNew(); try { Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Input); } catch { } lock (late) { late.Add(w.ElapsedMilliseconds); } System.Threading.Thread.Sleep(4); } }) { IsBackground = true }; beat.Start();
+            void Mark(string n) { lock (late) { var a = late.OrderBy(x => x).ToList(); if (a.Count > 0) { worst = a.Last(); say("Z speed window during " + n + ": slowest " + worst + "ms, over 16ms " + a.Count(x => x > 16) + " of " + a.Count + ", over 50ms " + a.Count(x => x > 50)); } late.Clear(); } }
+            await Task.Delay(3000); Mark("idle"); for (var i = 0; i < 3; i++) { Open(Pages.Start, true, null); await Task.Delay(1500); } Mark("ctrl+t"); while (Tabs.Count > 1) { Close(Current); await Task.Delay(300); } Mark("ctrl+w");
+            var sites = new[] { "https://en.wikipedia.org/wiki/Formula_One", "https://www.youtube.com/", "https://github.com/dotnet/wpf", "https://www.reddit.com/", "https://www.bbc.com/", "https://news.ycombinator.com/" };
+            foreach (var u in sites) { Open(u, true, null); await Task.Delay(5000); Mark("open " + u); }
+            for (var r = 0; r < 2; r++) foreach (var t in Tabs.ToList()) { Show(t); await Task.Delay(400); } Mark("fast switching");
+            Open(Pages.Start, true, null); await Task.Delay(1200); lock (late) late.Clear(); await Hit(0x57, 0x49, 0x4B, 0x49, 0x50, 0x45, 0x44); await Task.Delay(1500); Mark("typing"); Close(Current); await Task.Delay(500); lock (late) late.Clear(); foreach (var w in new[] { 700, 900, 640, 1000 }) { Width = w; await Task.Delay(150); } Mark("resizing");
+            foreach (var u in sites.Take(4))
+            {
+                Show(Tabs.First(t => t.Url.StartsWith(u.Substring(0, 22)))); await Task.Delay(2500); await Current.Core.ExecuteScriptAsync("window.gaps=[];(l=>requestAnimationFrame(function f(){const n=performance.now();gaps.push(n-l);l=n;requestAnimationFrame(f)}))(performance.now())");
+                for (var i = 0; i < 4; i++) await Current.Core.CallDevToolsProtocolMethodAsync("Input.synthesizeScrollGesture", "{\"x\":300,\"y\":300,\"yDistance\":" + (i % 2 == 0 ? -1800 : 1500) + ",\"speed\":1800,\"gestureSourceType\":\"mouse\"}");
+                say("Z speed scrolling " + u + " " + await Current.Core.ExecuteScriptAsync("(()=>{const g=gaps.slice(1).sort((a,b)=>a-b);return g.length+' frames, middle '+g[g.length>>1].toFixed(1)+'ms, 99% under '+g[Math.floor(g.length*.99)].toFixed(0)+'ms, slowest '+g[g.length-1].toFixed(0)+'ms, over 33ms '+g.filter(x=>x>33).length})()"));
+            }
+            lock (late) late.Clear(); foreach (var t in Tabs) t.Left = DateTime.UtcNow.AddMinutes(-1); await Task.Delay(16000); Mark("background upkeep"); say("Z load " + (Engine.Memory() >> 20) + " MB"); stop = true; say("Z ok   done");
         }
 
         async Task Gaming(Action<string> say)

@@ -223,7 +223,11 @@ if(self.document){T.create=(o,cb)=>{open(new URL((o&&o.url)||'about:blank',locat
             var back = Map(m, "background"); var worker = back == null ? null : Str(back, "service_worker"); if (worker == null) return;
             var name = worker.TrimStart('/'); var file = Path.GetFullPath(Path.Combine(dir, name.Replace('/', '\\'))); if (!file.StartsWith(Path.GetFullPath(dir)) || !File.Exists(file)) return;
             var own = Path.GetFileName(name); var at = Path.GetDirectoryName(file); var folder = name.Substring(0, name.Length - own.Length);
-            File.WriteAllText(Path.Combine(at, "wisp-helper.js"), Helper);
+            File.WriteAllText(Path.Combine(at, "wisp-helper.js"), Helper
+#if SELFTEST
+                + "(()=>{const E=[],put=()=>{try{chrome.storage.local.set({__err:E})}catch{}};self.addEventListener('error',e=>{E.push('ERR '+e.message+' '+(e.filename||'').split('/').pop()+':'+e.lineno);put()});self.addEventListener('unhandledrejection',e=>{E.push('REJ '+((e.reason&&(e.reason.stack||e.reason.message))||e.reason));put()});E.push('started');put()})();"
+#endif
+                );
             var load = Str(back, "type") == "module" ? "import './wisp-helper.js';\nimport " + Store.Json.Serialize("./" + own) + ";\n" : "importScripts('/" + folder + "wisp-helper.js', " + Store.Json.Serialize("/" + name) + ");\n";
             File.WriteAllText(Path.Combine(at, "wisp-worker.js"), load); back["service_worker"] = folder + "wisp-worker.js";
         }
