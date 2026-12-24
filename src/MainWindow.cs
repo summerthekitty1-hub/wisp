@@ -219,7 +219,7 @@ namespace Wisp
             if (Current?.Fresh == true && Current.Core != null && address.Text == "" && startPage.Typed == "" && ((DateTime.UtcNow - warmed).TotalSeconds > 60 || Current.Unwanted)) Current.Unload();
             var others = Tabs.Where(x => x != Current && x.View != null).OrderBy(x => x.Left).ToList();
             if (!IsActive) Play.Balance();
-            await Engine.Rest(IsActive ? 0 : (DateTime.UtcNow - away).TotalSeconds);
+            await Engine.Calm(); await Engine.Rest(IsActive ? 0 : (DateTime.UtcNow - away).TotalSeconds);
             // During a game, tabs nobody sees or hears are paused, and the page in view is left completely alone
             if (!IsActive && Store.On("game") && Play.Game()) { foreach (var t in others) if (!t.Asleep && !t.Loading && (DateTime.UtcNow - t.Left).TotalSeconds > 30) await t.Sleep(false); await Engine.Pack(); return; }
             if (Store.On("sleep"))

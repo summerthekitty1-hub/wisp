@@ -93,6 +93,26 @@ namespace Wisp
             catch (Exception e) { App.Log(e); }
         }
 
+        // The same while Diglett is in front, in the pauses when nobody touches the mouse or keyboard. A playing video and its sound are left alone.
+        static DateTime calmed; const long Goal = 85L << 20; public static int Calms;
+        public static async Task Calm()
+        {
+            try
+            {
+                var win = MainWindow.Me; var now = win.Current; if (!win.IsActive || Native.IdleSeconds() < 4 || (DateTime.UtcNow - calmed).TotalSeconds < 30 || now != null && (now.Loading || now.View != null && !now.Fresh && now.Opened != DateTime.MaxValue && (DateTime.UtcNow - now.Opened).TotalSeconds < 8) || Memory() < Goal) return;
+                calmed = DateTime.UtcNow; Calms++; if (Env == null || Live() == null) { Native.Pack(Process.GetCurrentProcess().Id); return; }
+                if (now != null) await now.Watch(); var playing = win.Tabs.Any(t => t.Lively); var list = await Env.GetProcessExtendedInfosAsync(); if (Native.IdleSeconds() < 1) return;
+                foreach (var p in list)
+                {
+                    var k = p.ProcessInfo.Kind; if (playing && k != CoreWebView2ProcessKind.Browser && k != CoreWebView2ProcessKind.Renderer) continue;
+                    if (playing && k == CoreWebView2ProcessKind.Renderer) { var tops = new HashSet<uint>(p.AssociatedFrameInfos.Select(f => { while (f.ParentFrameInfo != null) f = f.ParentFrameInfo; return f.FrameId; })); if (win.Tabs.Any(t => t.Core != null && (t == now || t.InUse) && tops.Contains(t.Core.FrameId))) continue; }
+                    Native.Pack(p.ProcessInfo.ProcessId);
+                }
+                Native.Pack(Process.GetCurrentProcess().Id);
+            }
+            catch (Exception e) { App.Log(e); }
+        }
+
         // Memory used by Diglett and all of its web processes, counted the way Task Manager does
         public static long Memory()
         {
