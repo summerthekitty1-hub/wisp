@@ -116,12 +116,14 @@ namespace Wisp
             var dark = Look.Dark ? 1 : 0; Native.DwmSetWindowAttribute(h, 20, ref dark, 4);
             var c = Look.Dark ? 0x342D29 : 0xCFC7C2; Native.DwmSetWindowAttribute(h, 34, ref c, 4);
         }
+        int edging;
         async void Edges()
         {
             // Windows settles a maximized window's size in a few steps
+            var run = ++edging;
             foreach (var wait in new[] { 1, 100, 150, 400 })
             {
-                await Task.Delay(wait); var m = WindowState == WindowState.Maximized && !full ? Native.Overhang(new WindowInteropHelper(this).Handle, root, VisualTreeHelper.GetDpi(this).DpiScaleX) : new Thickness();
+                await Task.Delay(wait); if (run != edging) return; root.UpdateLayout(); var m = WindowState == WindowState.Maximized && !full ? Native.Overhang(new WindowInteropHelper(this).Handle, root, VisualTreeHelper.GetDpi(this).DpiScaleX) : new Thickness();
                 if (root.Margin != m) root.Margin = m;
             }
         }
