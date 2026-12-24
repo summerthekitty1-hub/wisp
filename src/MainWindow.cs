@@ -197,7 +197,7 @@ namespace Wisp
         {
             if (t == null) return;
             var old = Current; Current = t; if (old != null && old != t) old.Hide();
-            CloseCards(); if (t.View != null || t.Asleep) t.Wake();
+            CloseCards(); if (t.View != null || t.Asleep || t.Gone) t.Wake();
             typing = false; Draw(); Update();
             if (t.OnStart) { FocusAddress(); WarmSoon(); } else if (t.View != null || t.Asleep) FocusPage(t);
         }

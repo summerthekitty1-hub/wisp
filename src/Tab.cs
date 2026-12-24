@@ -146,7 +146,7 @@ namespace Wisp
                 if (had != null && Core != null) { stale = true; Core.IsMuted = Muted; }
                 ours = url.StartsWith("wisp:"); Url = url;
                 if (OnStart) { Title = "New tab"; Icon = null; Tell(); return; }
-                Fresh = false; Tell();
+                Fresh = false; began = true; Tell();
                 await Ready(); if (Core == null) return;
                 ours = url.StartsWith("wisp:"); Fresh = false; Core.Navigate(url); Place(); Tell();
                 if (Active && !url.StartsWith(Pages.Start)) MainWindow.Me.FocusPage(this);
@@ -212,6 +212,9 @@ namespace Wisp
             if (Fresh) Unload(); else if (worth) Picture(); else if (View != null) { Place(); View.Visibility = Visibility.Hidden; if (Core != null) Core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low; }
         }
 
+        // Had a page once, but nothing is left of it or on its way
+        public bool Gone => began && View == null && making == null && !OnStart;
+        bool began;
         public async void Wake()
         {
             try
