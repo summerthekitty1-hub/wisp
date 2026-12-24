@@ -39,7 +39,7 @@ namespace Wisp
             // The window does little work but should always answer at once, even while a heavy page loads
             try { using (var me = Process.GetCurrentProcess()) me.PriorityClass = ProcessPriorityClass.AboveNormal; } catch { }
             var app = new Application { ShutdownMode = ShutdownMode.OnLastWindowClose };
-            app.DispatcherUnhandledException += (s, e) => { Log(e.Exception); e.Handled = app.MainWindow != null && app.MainWindow.IsLoaded; };
+            app.DispatcherUnhandledException += (s, e) => { Log(e.Exception); e.Handled = MainWindow.All.Any(w => w.IsLoaded); };
             TaskScheduler.UnobservedTaskException += (s, e) => { Log(e.Exception); e.SetObserved(); };
             // Windows remembers which code runs at the start and gets it ready on another core next time
             Store.Load(); try { System.Runtime.ProfileOptimization.SetProfileRoot(Store.Data); System.Runtime.ProfileOptimization.StartProfile("startup.jit"); } catch { }
