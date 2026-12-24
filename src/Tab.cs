@@ -24,7 +24,7 @@ namespace Wisp
         Task making;
         bool ours, tryPlain;
         // A page Wisp thinks is next. It opens out of sight in an empty tab and is shown if it turns out to be right.
-        string guess, wanted; bool guessDone, guessOk, guessDrawn, stale, unsaid; ulong nav;
+        string guess, wanted; bool guessDone, guessOk, stale, unsaid; ulong nav;
         // A picture of the page from before it was let go of. It shows while the page loads again.
         byte[] shot; int scroll; bool again, leaving; Image still; DateTime shown;
 
@@ -82,7 +82,7 @@ namespace Wisp
         {
             if (!OnStart || Store.Private || !Store.On("early") || !url.StartsWith("https://") || guess == url) return;
             wanted = url;
-            try { await Ready(); if (wanted != url || !Fresh || !OnStart || Core == null || guess == url) return; guess = url; guessDone = guessOk = guessDrawn = false; Place(); Core.IsMuted = true; Core.Navigate(url); }
+            try { await Ready(); if (wanted != url || !Fresh || !OnStart || Core == null || guess == url) return; guess = url; guessDone = guessOk = false; Place(); Core.IsMuted = true; Core.Navigate(url); }
             catch (Exception e) { guess = null; App.Log(e); }
         }
         // Opens a connection to the search engine while a search is being typed
@@ -105,7 +105,7 @@ namespace Wisp
         void Place()
         {
             // A guessed page is drawn off to the side too, so it can appear at once
-            if (View == null) return; bool front = Active && !Fresh, aside = still != null || unsaid || !front && (leaving || Fresh && guess != null && guessDrawn); var side = aside ? new Thickness(-20000, 0, 20000, 0) : new Thickness(); if (View.Margin != side) View.Margin = side;
+            if (View == null) return; bool front = Active && !Fresh, aside = still != null || unsaid || !front && (leaving || Fresh && guess != null && !guess.EndsWith("/generate_204")); var side = aside ? new Thickness(-20000, 0, 20000, 0) : new Thickness(); if (View.Margin != side) View.Margin = side;
             var v = front || aside ? Visibility.Visible : Visibility.Hidden; if (front && !wasFront) shown = DateTime.UtcNow; wasFront = front; if (View.Visibility != v) View.Visibility = v;
         }
         void Cover()
@@ -122,7 +122,7 @@ namespace Wisp
         void Uncover() { again = false; if (still == null) return; MainWindow.Me.Views.Children.Remove(still); still = null; Place(); }
         async void Drawn(object o, CoreWebView2DOMContentLoadedEventArgs e)
         {
-            if (guess != null) { if (e.NavigationId == nav) { guessDrawn = true; Place(); } return; }
+            if (guess != null) return;
             if (unsaid && e.NavigationId == nav) { await Task.Delay(50); Said(); }
             if (!again || Core == null) return; var c = Core;
             try

@@ -188,7 +188,7 @@ namespace Wisp
         // Web pages keep the real keyboard focus for a moment while they open or hide, so take it back until it sticks
         async void FocusAddress()
         {
-            var h = new WindowInteropHelper(this).Handle; address.Focus(); address.SelectAll();
+            var h = new WindowInteropHelper(this).Handle; address.Focus(); if (!typing && Current != null) { address.Text = Shown(Current.Url, true); was = ""; typing = true; } address.SelectAll();
             for (var i = 0; i < 25 && IsActive && (i < 3 || address.IsKeyboardFocusWithin); i++) { if (Native.GetFocus() != h) { Native.SetFocus(h); if (!address.IsKeyboardFocusWithin) address.Focus(); } await Task.Delay(60); }
         }
         void Add(Tab t, int at) { Tabs.Insert(at, t); t.Changed += TabChanged; Draw(); }
