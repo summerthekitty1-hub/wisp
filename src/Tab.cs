@@ -147,7 +147,7 @@ namespace Wisp
             {
                 wanted = null; var had = guess; guess = null; if (url != Url) Uncover();
                 if (had != null && had == url && Core != null && (!guessDone || guessOk)) { Adopt(url); return; }
-                if (had != null && Core != null) { stale = unsaid = true; Core.IsMuted = Muted; var v = View; _ = MainWindow.Me.Dispatcher.InvokeAsync(async () => { await Task.Delay(5000); if (View == v) Said(); }); }
+                if (had != null && Core != null) { stale = true; unsaid = !had.EndsWith("/generate_204"); Core.IsMuted = Muted; var v = View; _ = MainWindow.Me.Dispatcher.InvokeAsync(async () => { await Task.Delay(5000); if (View == v) Said(); }); }
                 ours = url.StartsWith("wisp:"); Url = url;
                 if (OnStart) { Title = "New tab"; Icon = null; Tell(); return; }
                 Fresh = false; began = true; Tell();
