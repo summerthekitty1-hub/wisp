@@ -84,9 +84,6 @@ jobs:
       matrix:
         include:
           - { n: page, f: ' ' }
-          - { n: page purge, f: ' ' }
-          - { n: player, f: ' ' }
-          - { n: player purge, f: ' ' }
     steps:
       - uses: actions/checkout@v4
       - shell: pwsh

@@ -140,6 +140,7 @@ namespace Wisp
                 }
                 await Snap("after-full"); WindowState = WindowState.Normal; Close(Current);
             });
+            Say((OtherStream("https://www.twitch.tv/StableRonaldo") == "https://player.twitch.tv/?channel=stableronaldo&enableExtensions=false&muted=false&parent=twitch.tv&player=popout" && OtherStream("https://player.twitch.tv/?channel=abc_1&muted=false") == "https://www.twitch.tv/abc_1" && OtherStream("https://www.twitch.tv/directory") == null && OtherStream("https://www.twitch.tv/") == null && OtherStream("https://eviltwitch.tv/abc") == null ? "ok   " : "FAIL ") + "stream button addresses");
             await Try("windows", async () =>
             {
                 Open("https://en.wikipedia.org/wiki/Zandvoort", true, null); var t = Current; await Task.Delay(5000); await t.Core.ExecuteScriptAsync("window.mark=7;scrollTo(0,900)"); var before = Tabs.Count; var first = this;

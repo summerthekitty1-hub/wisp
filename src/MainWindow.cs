@@ -38,7 +38,7 @@ namespace Wisp
         readonly StackPanel sideTabs = new StackPanel();
         readonly TextBox address = new TextBox { FontSize = 14 };
         readonly TextBlock hint = Look.Text("Search or type an address", 14, "Muted");
-        readonly Button back, forward, reload, home, star, key, menu, download, puzzle, addExt, min, max, shut;
+        readonly Button back, forward, reload, home, star, key, stream, menu, download, puzzle, addExt, min, max, shut;
         readonly StackPanel left = new StackPanel { Orientation = Orientation.Horizontal }, right = new StackPanel { Orientation = Orientation.Horizontal }, pins = new StackPanel { Orientation = Orientation.Horizontal }, captions = new StackPanel { Orientation = Orientation.Horizontal };
         readonly Border addressBox = new Border { CornerRadius = new CornerRadius(10), Height = 36 };
         readonly DispatcherTimer sleeper = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
@@ -69,6 +69,7 @@ namespace Wisp
             home = Look.Button(Look.Icon(I.Home), "Start page", () => Current?.Go(Pages.Start));
             star = Look.Button(Look.Icon(I.Star, 16), "Bookmark this page (Ctrl+D)", Star, 30, 30);
             key = Look.Button(Look.Icon(I.Key, 17), "Fill in a saved login", LoginCard, 30, 30); key.Visibility = Visibility.Collapsed;
+            stream = Look.Button(Look.Icon("M3 4h12v9H3zM7.6 6.4v4.2l3.6-2.1z", 17), "Play just the stream", JustStream, 30, 30); stream.Visibility = Visibility.Collapsed;
             puzzle = Look.Button(Look.Icon(I.Puzzle), "Extensions", ExtensionsCard);
             download = Look.Button(Look.Icon(I.Down), "Downloads (Ctrl+J)", () => OpenOwn("downloads")); download.Visibility = Visibility.Collapsed;
             menu = Look.Button(Look.Icon(I.Menu), "Menu", MenuCard);
@@ -398,9 +399,9 @@ namespace Wisp
         void Arrange()
         {
             var small = Store.Str("size") == "Compact"; double h1 = small ? 42 : 50, h2 = small ? 42 : 48;
-            foreach (var e in new FrameworkElement[] { left, right, captions, addressBox, strip, sideTabs, star, key, address, hint }) Free(e);
+            foreach (var e in new FrameworkElement[] { left, right, captions, addressBox, strip, sideTabs, star, key, stream, address, hint }) Free(e);
             strip.Children.Clear(); sideTabs.Children.Clear(); drawn.Clear(); barTab = null; plus = null;
-            var box = new DockPanel { Margin = new Thickness(12, 0, 3, 0) }; DockPanel.SetDock(star, Dock.Right); DockPanel.SetDock(key, Dock.Right); box.Children.Add(star); box.Children.Add(key); var mid = new Grid(); mid.Children.Add(hint); mid.Children.Add(address); box.Children.Add(mid); addressBox.Child = box;
+            var box = new DockPanel { Margin = new Thickness(12, 0, 3, 0) }; DockPanel.SetDock(star, Dock.Right); DockPanel.SetDock(key, Dock.Right); DockPanel.SetDock(stream, Dock.Right); box.Children.Add(star); box.Children.Add(key); box.Children.Add(stream); var mid = new Grid(); mid.Children.Add(hint); mid.Children.Add(address); box.Children.Add(mid); addressBox.Child = box;
             addressBox.Height = small ? 32 : Bar ? 38 : 36; addressBox.SetResourceReference(Border.BackgroundProperty, Bar || Side ? "Field" : "Soft"); WindowChrome.SetIsHitTestVisibleInChrome(addressBox, true);
             var top = new DockPanel { Height = h1, LastChildFill = true }; DockPanel.SetDock(captions, Dock.Right); top.Children.Add(captions);
             if (Store.Private) { var p = Look.Text("Private", 13, "Accent", FontWeights.SemiBold); p.Margin = new Thickness(16, 0, 8, 0); DockPanel.SetDock(p, Dock.Left); top.Children.Add(p); }
@@ -450,6 +451,7 @@ namespace Wisp
             var icon = t?.Loading == true ? I.Stop : I.Reload; if (!Equals(reload.Tag, icon)) { reload.Tag = icon; reload.Content = Look.Icon(icon); }
             if (!address.IsKeyboardFocusWithin) ShowAddress();
             key.Visibility = t != null && !t.Internal && Passwords.For(t.Url).Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            stream.Visibility = OtherStream(t?.Url) != null ? Visibility.Visible : Visibility.Collapsed; stream.ToolTip = t?.Host == "player.twitch.tv" ? "Back to the whole page" : "Play just the stream (much less memory, no chat)";
             startPage.Visibility = t != null && t.OnStart ? Visibility.Visible : Visibility.Collapsed;
             var marked = t != null && Store.IsMarked(t.Url); star.Visibility = t == null || t.Internal ? Visibility.Collapsed : Visibility.Visible;
             star.SetResourceReference(ForegroundProperty, marked ? "Accent" : "Muted"); if (((Viewbox)star.Content).Child is Canvas cv && cv.Children[0] is System.Windows.Shapes.Path sp) { if (marked) sp.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "Accent"); else sp.Fill = null; }
@@ -676,6 +678,26 @@ namespace Wisp
             if (Store.On("showMemory")) { var m = Look.Row("Memory in use", (Engine.Memory() / 1048576).ToString("N0", CultureInfo.CurrentCulture) + " MB", () => { }); m.IsHitTestVisible = false; s.Children.Add(m); }
             s.Children.Add(Look.Choice(new[] { "Light", "Dark", "Match Windows" }, Store.Str("theme"), v => Do(() => Store.Set("theme", v))));
             Pop(menu, s, 330);
+        }
+
+        async void JustStream()
+        {
+            var t = Current; var to = OtherStream(t?.Url); if (to == null) return; t.Go(to); if (!to.Contains("//player.")) return;
+            // Players start without sound until somebody clicks on them; the click on the button counts as that
+            for (var i = 0; i < 24; i++)
+            {
+                await Task.Delay(500); if (t.Core == null || !t.Core.Source.StartsWith("https://player.twitch.tv/")) { if (i > 12) return; continue; }
+                try { if ((await t.Core.CallDevToolsProtocolMethodAsync("Runtime.evaluate", "{\"userGesture\":true,\"returnByValue\":true,\"expression\":\"(()=>{const v=document.querySelector('video'),b=document.querySelector('[data-a-target=player-mute-unmute-button]');if(!v||!b||v.readyState<2)return 'wait';if(v.muted)b.click();return 'done'})()\"}")).Contains("done")) return; } catch { return; }
+            }
+        }
+        // Twitch's page, its chat, add-ons and ads take far more memory than the stream itself. Twitch has a player without all that; this goes there from a channel, and back again.
+        public static string OtherStream(string url)
+        {
+            if (!Uri.TryCreate(url ?? "", UriKind.Absolute, out var u) || u.Scheme != "https") return null;
+            if (u.Host == "player.twitch.tv") { var c = Regex.Match(u.Query, @"[?&]channel=(\w+)"); return c.Success ? "https://www.twitch.tv/" + c.Groups[1].Value : null; }
+            if (u.Host != "www.twitch.tv" && u.Host != "twitch.tv") return null; var m = Regex.Match(u.AbsolutePath, @"^/(\w{3,25})/?$");
+            if (!m.Success || Regex.IsMatch(m.Groups[1].Value, "^(directory|videos|settings|downloads|search|subscriptions|inventory|wallet|drops|popout|moderator|team|jobs|store|turbo|login|signup|following|friends|prime|bits|payments|privacy|legal)$", RegexOptions.IgnoreCase)) return null;
+            return "https://player.twitch.tv/?channel=" + m.Groups[1].Value.ToLowerInvariant() + "&enableExtensions=false&muted=false&parent=twitch.tv&player=popout";
         }
 
         void LoginCard()
