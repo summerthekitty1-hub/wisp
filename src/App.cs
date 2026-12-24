@@ -26,7 +26,7 @@ namespace Wisp
             Store.Private = args.Contains("--private");
 #if SELFTEST
             Store.Main = Store.Data = Path.Combine(Path.GetTempPath(), "wisp-selftest");
-            if (!Store.Private && Directory.Exists(Store.Data)) Directory.Delete(Store.Data, true);
+            if (!Store.Private && Environment.GetEnvironmentVariable("WISP_KEEP") == null && Directory.Exists(Store.Data)) Directory.Delete(Store.Data, true);
 #endif
             var temp = Path.Combine(Path.GetTempPath(), "WispPrivate");
             if (Store.Private) Store.Data = Path.Combine(temp, Process.GetCurrentProcess().Id.ToString());
@@ -36,6 +36,8 @@ namespace Wisp
                 one = new Mutex(true, "Local\\" + Pipe, out var first);
                 if (!first) { Send(links); return; }
             }
+            // The window does little work but should always answer at once, even while a heavy page loads
+            try { using (var me = Process.GetCurrentProcess()) me.PriorityClass = ProcessPriorityClass.AboveNormal; } catch { }
             var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
             app.DispatcherUnhandledException += (s, e) => { Log(e.Exception); e.Handled = app.MainWindow != null && app.MainWindow.IsLoaded; };
             TaskScheduler.UnobservedTaskException += (s, e) => { Log(e.Exception); e.SetObserved(); };

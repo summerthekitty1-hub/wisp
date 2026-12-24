@@ -49,17 +49,17 @@ namespace Wisp
         async Task Exts(Action<string> say, string to)
         {
             Activate(); await Task.Delay(1500); Navigate("https://www.youtube.com/watch?v=aqz-KE-bpKQ"); await Task.Delay(6000); var shot = 0;
-            foreach (var line in System.IO.File.ReadAllLines("bench/extensions.txt").Where(l => l.Trim() != ""))
+            foreach (var line in System.IO.File.ReadAllLines(Environment.GetEnvironmentVariable("WISP_LIST") ?? "bench/extensions.txt").Where(l => l.Trim() != ""))
             {
                 var id = line.Split(' ')[0]; var name = line.Substring(33); Ext x = null;
                 try
                 {
-                    var got = await Extensions.Fetch(id); x = await Extensions.Add(got.Item1, id); await Task.Delay(3500); var popup = "no popup"; var log = "";
+                    var got = await Extensions.Fetch(id); x = await Extensions.Add(got.Item1, id); await Task.Delay(9000); var popup = "no popup, options " + x.Options; var log = "";
                     foreach (var t in Tabs.Skip(1).ToList()) Close(t);
                     if (x.Popup != null)
                     {
-                        var p = new ExtPopup(this, x, menu); p.Show(); await Task.Delay(4500);
-                        popup = await p.Ask("(async()=>{const s=await (chrome.storage?chrome.storage.local.get('__err'):{});return JSON.stringify({text:(document.body&&document.body.innerText||'').replace(/\\s+/g,' ').slice(0,90),nodes:document.querySelectorAll('*').length,popup:(window.__e||[]).slice(0,4),worker:(s.__err||['?']).slice(0,6)})})()"); popup = popup.Replace("\\\"", "'"); var i = popup.IndexOf("'text'"); if (i > 0) popup = popup.Substring(i);
+                        var p = new ExtPopup(this, x, menu); p.Show(); await Task.Delay(3000);
+                        popup = await p.Ask("(async()=>{const s=await (chrome.storage?chrome.storage.local.get('__err'):{});return JSON.stringify({text:(document.body&&document.body.innerText||'').replace(/\\s+/g,' ').slice(0,90),us:typeof chrome.userScripts,nodes:document.querySelectorAll('*').length,popup:(window.__e||[]).slice(0,4),worker:(s.__err||['?']).slice(0,6)})})()"); popup = popup.Replace("\\\"", "'"); var i = popup.IndexOf("'text'"); if (i > 0) popup = popup.Substring(i);
                         try { var s = System.Windows.Forms.Screen.PrimaryScreen.Bounds; using (var b = new System.Drawing.Bitmap(s.Width, s.Height)) { using (var g = System.Drawing.Graphics.FromImage(b)) g.CopyFromScreen(s.Location, System.Drawing.Point.Empty, s.Size); b.Save(Path.Combine(Path.GetDirectoryName(to), $"pic-{++shot:00}-{name.Replace(' ', '_')}.png")); } } catch { } p.Close();
                     }
                     say("X " + name + " " + x.Version + ": " + popup + log);
@@ -73,6 +73,9 @@ namespace Wisp
         async Task Smooth(Action<string> say)
         {
             Activate(); Store.Set("limit", "200 MB"); await Task.Delay(1500); long worst = 0; var late = new System.Collections.Generic.List<long>(); var stop = false;
+            var clock = Stopwatch.StartNew(); var starts = new System.Collections.Generic.Stack<long>();
+            Dispatcher.Hooks.OperationStarted += (s, e) => starts.Push(clock.ElapsedMilliseconds);
+            Dispatcher.Hooks.OperationCompleted += (s, e) => { if (starts.Count == 0) return; var ms = clock.ElapsedMilliseconds - starts.Pop(); if (ms > 45) { var m = typeof(System.Windows.Threading.DispatcherOperation).GetField("_method", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(e.Operation) as Delegate; var a = typeof(System.Windows.Threading.DispatcherOperation).GetField("_args", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(e.Operation) as Delegate; say("Z load slow step " + ms + "ms " + e.Operation.Priority + " " + m?.Method.DeclaringType?.Name + "." + m?.Method.Name + " / " + m?.Target?.GetType().Name + " / " + a?.Method.DeclaringType?.Name + "." + a?.Method.Name); } };
             var beat = new System.Threading.Thread(() => { while (!stop) { var w = Stopwatch.StartNew(); try { Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Input); } catch { } lock (late) { late.Add(w.ElapsedMilliseconds); } System.Threading.Thread.Sleep(4); } }) { IsBackground = true }; beat.Start();
             void Mark(string n) { lock (late) { var a = late.OrderBy(x => x).ToList(); if (a.Count > 0) { worst = a.Last(); say("Z speed window during " + n + ": slowest " + worst + "ms, over 16ms " + a.Count(x => x > 16) + " of " + a.Count + ", over 50ms " + a.Count(x => x > 50)); } late.Clear(); } }
             await Task.Delay(3000); Mark("idle"); for (var i = 0; i < 3; i++) { Open(Pages.Start, true, null); await Task.Delay(1500); } Mark("ctrl+t"); while (Tabs.Count > 1) { Close(Current); await Task.Delay(300); } Mark("ctrl+w");
