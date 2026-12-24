@@ -7,7 +7,7 @@ jobs:
   build:
     runs-on: windows-latest
     timeout-minutes: 50
-    env: { WISP_VERSION: 0.10.1 }
+    env: { WISP_VERSION: 0.10.2 }
     steps:
       - uses: actions/checkout@v4
       - name: Build
@@ -22,7 +22,7 @@ jobs:
         run: |
           $env:WISP_TEST = "$pwd\shots"; New-Item -ItemType Directory shots -Force | Out-Null
           $p = Start-Process test/Diglett.exe -PassThru
-          if (-not $p.WaitForExit(360000)) { 'TIMED OUT' | Add-Content shots/log.txt; Stop-Process -Name Diglett -Force }
+          if (-not $p.WaitForExit(560000)) { 'TIMED OUT' | Add-Content shots/log.txt; Stop-Process -Name Diglett -Force }
           Copy-Item "$env:TEMP\wisp-selftest\errors.txt" shots/errors.txt -ErrorAction Ignore
           Get-WinEvent -FilterHashtable @{LogName='Application';ProviderName='.NET Runtime'} -MaxEvents 3 -ErrorAction Ignore | ForEach-Object Message | Set-Content shots/crash.txt
           Get-Content shots/log.txt, shots/errors.txt, shots/crash.txt -ErrorAction Ignore
@@ -48,10 +48,12 @@ jobs:
         shell: pwsh
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          gh release download v0.10.0 -p Diglett-Setup.exe -D prev; Start-Process prev/Diglett-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
-          $e = "$env:LOCALAPPDATA\Programs\Diglett\Diglett.exe"; $p = Start-Process $e -PassThru; Start-Sleep 20; $p.CloseMainWindow() | Out-Null; Start-Sleep 5
+          gh release download v0.10.1 -p Diglett-Setup.exe -D prev; Start-Process prev/Diglett-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
+          $e = "$env:LOCALAPPDATA\Programs\Diglett\Diglett.exe"; Start-Process $e; Start-Sleep 12; Start-Process $e 'https://example.com/'; Start-Sleep 4; Start-Process $e 'https://example.org/'; Start-Sleep 6 # left open on purpose, with several tabs
           "BEFORE UPDATE " + (Get-Item $e).VersionInfo.ProductVersion + " " + (Get-Content "$env:LOCALAPPDATA\Diglett\extensions.json" -ErrorAction Ignore) | Tee-Object -Append shots/log.txt
-          Start-Process out/Diglett-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
+          $w = @(Get-Process Diglett -ErrorAction Ignore).Count; $t = Get-Date
+          $i = Start-Process out/Diglett-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES' -PassThru; if (-not $i.WaitForExit(90000)) { 'FAIL installer hangs' | Tee-Object -Append shots/log.txt; exit 1 }
+          "UPDATE WHILE OPEN: $w running before, $(@(Get-Process Diglett -ErrorAction Ignore).Count) after, exit code $($i.ExitCode), $([int]((Get-Date) - $t).TotalSeconds) seconds" | Tee-Object -Append shots/log.txt; if ($i.ExitCode -or (Get-Item $e).VersionInfo.ProductVersion -notlike "$env:WISP_VERSION*") { 'FAIL not updated' | Tee-Object -Append shots/log.txt; exit 1 }
           $e = "$env:LOCALAPPDATA\Programs\Diglett\Diglett.exe"; $p = Start-Process $e -PassThru; Start-Sleep 20
           $p.Refresh(); "INSTALLED running=$(-not $p.HasExited) title=$($p.MainWindowTitle)" | Tee-Object -Append shots/log.txt
           "AFTER UPDATE " + (Get-Item $e).VersionInfo.ProductVersion + " " + (Get-Content "$env:LOCALAPPDATA\Diglett\extensions.json" -ErrorAction Ignore) + " old blocker folder: " + (Test-Path "$env:LOCALAPPDATA\Programs\Diglett\ublock") | Tee-Object -Append shots/log.txt

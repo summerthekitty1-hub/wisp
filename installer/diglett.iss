@@ -17,7 +17,7 @@ SolidCompression=yes
 WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-CloseApplications=yes
+CloseApplications=no
 ChangesAssociations=yes
 [Tasks]
 Name: desktop; Description: "Put an icon on the desktop"
@@ -49,3 +49,27 @@ Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\Wisp\Capabilities\FileAs
 Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "Wisp"; ValueData: "Software\Clients\StartMenuInternet\Wisp\Capabilities"; Flags: uninsdeletevalue
 [Run]
 Filename: "{app}\Diglett.exe"; Description: "Open Diglett"; Flags: nowait postinstall skipifsilent
+
+[Code]
+// Windows can't replace a program that is running, so Diglett is closed first: politely, and after a few seconds for sure
+function Running: Boolean;
+var R: Integer;
+begin
+  Result := Exec(ExpandConstant('{cmd}'), '/C tasklist /FI "IMAGENAME eq Diglett.exe" /NH | find /I "Diglett.exe"', '', SW_HIDE, ewWaitUntilTerminated, R) and (R = 0);
+end;
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var R, I: Integer;
+begin
+  Result := '';
+  if not Running then Exit;
+  if not WizardSilent then
+    if MsgBox('Diglett is open. Setup will close it now to update it.' + #13#10 + 'Finish any downloads or anything you were typing first.', mbInformation, MB_OKCANCEL) <> IDOK then begin
+      Result := 'Close Diglett when you are ready, then run Setup again.'; Exit;
+    end;
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM Diglett.exe', '', SW_HIDE, ewWaitUntilTerminated, R);
+  for I := 1 to 8 do if Running then Sleep(500);
+  if Running then Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM Diglett.exe', '', SW_HIDE, ewWaitUntilTerminated, R);
+  for I := 1 to 20 do if Running then Sleep(500);
+  Sleep(700);
+  if Running then Result := 'Diglett could not be closed. End it in Task Manager, then run Setup again.';
+end;

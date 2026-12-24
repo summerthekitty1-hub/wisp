@@ -488,7 +488,7 @@ namespace Wisp
 
         async void Leaving(object s, System.ComponentModel.CancelEventArgs e)
         {
-            if (closing) return;
+            if (closing) return; Store.Flush(true); // saved even if the question below is never answered
             if (All.Count > 1)
             {
                 // Other windows stay open, so only this one's tabs go
