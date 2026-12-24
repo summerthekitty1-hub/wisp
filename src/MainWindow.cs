@@ -149,7 +149,7 @@ namespace Wisp
         public void EngineDied()
         {
             foreach (var t in Tabs) { t.Unload(); t.Asleep = t != Current; }
-            Engine.Profile = null; Dispatcher.BeginInvoke(new Action(async () => { try { await Engine.Start(); Current?.Wake(); } catch (Exception e) { App.Log(e); } }));
+            Engine.Started = false; Dispatcher.BeginInvoke(new Action(async () => { try { await Engine.Start(); Current?.Wake(); } catch (Exception e) { App.Log(e); } }));
         }
 
         // ---------- tabs ----------
@@ -192,7 +192,7 @@ namespace Wisp
             foreach (var t in Tabs.ToList().Where(x => x != Current && x.View != null))
             {
                 var idle = (DateTime.UtcNow - t.Left).TotalMinutes; if (idle < minutes) continue;
-                await t.Sleep(memory == "Maximum" || memory == "Balanced" && idle > minutes * 4);
+                await t.Sleep(memory == "Maximum" || memory == "Balanced" && idle > minutes * 2);
             }
         }
 

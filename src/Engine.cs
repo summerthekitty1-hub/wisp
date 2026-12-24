@@ -18,7 +18,14 @@ namespace Wisp
     static class Engine
     {
         public static CoreWebView2Environment Env;
-        public static CoreWebView2Profile Profile;
+        public static bool Started;
+        // A profile only works while the page it came from is open, so ask an open one each time
+        public static CoreWebView2Profile Profile => Started ? Live()?.Profile : null;
+        static CoreWebView2 Live()
+        {
+            var w = MainWindow.Me; if (w.Current?.Core != null) return w.Current.Core;
+            return w.Tabs.Select(t => t.Core).FirstOrDefault(c => c != null);
+        }
 
         public static async Task Start()
         {
@@ -34,12 +41,12 @@ namespace Wisp
 
         public static void Tune()
         {
-            if (Profile == null) return;
-            Profile.PreferredColorScheme = Look.Dark && Store.On("darkSites") ? CoreWebView2PreferredColorScheme.Dark : CoreWebView2PreferredColorScheme.Light;
-            Profile.PreferredTrackingPreventionLevel = Store.Str("tracking") == "Strict" ? CoreWebView2TrackingPreventionLevel.Strict : Store.Str("tracking") == "Basic" ? CoreWebView2TrackingPreventionLevel.Basic : CoreWebView2TrackingPreventionLevel.Balanced;
-            Profile.IsPasswordAutosaveEnabled = Store.On("passwords") && !Store.Private;
-            Profile.IsGeneralAutofillEnabled = Store.On("autofill") && !Store.Private;
-            var f = Store.Str("folder"); if (f != "" && Directory.Exists(f)) Profile.DefaultDownloadFolderPath = f;
+            var p = Profile; if (p == null) return;
+            p.PreferredColorScheme = Look.Dark && Store.On("darkSites") ? CoreWebView2PreferredColorScheme.Dark : CoreWebView2PreferredColorScheme.Light;
+            p.PreferredTrackingPreventionLevel = Store.Str("tracking") == "Strict" ? CoreWebView2TrackingPreventionLevel.Strict : Store.Str("tracking") == "Basic" ? CoreWebView2TrackingPreventionLevel.Basic : CoreWebView2TrackingPreventionLevel.Balanced;
+            p.IsPasswordAutosaveEnabled = Store.On("passwords") && !Store.Private;
+            p.IsGeneralAutofillEnabled = Store.On("autofill") && !Store.Private;
+            var f = Store.Str("folder"); if (f != "" && Directory.Exists(f)) p.DefaultDownloadFolderPath = f;
         }
 
         // Memory used by Wisp and all of its web processes
@@ -58,10 +65,8 @@ namespace Wisp
 
     class Ext
     {
-        public CoreWebView2BrowserExtension Core;
-        public string Id, Name, About = "", Version = "", Folder, Popup, Options, Icon;
-        public bool Enabled => Core.IsEnabled;
-        public bool Pinned, IsBlocker;
+                public string Id, Name, About = "", Version = "", Folder, Popup, Options, Icon;
+        public bool Enabled, Pinned, IsBlocker;
     }
 
     // uBlock Origin Lite and extensions added by the user
@@ -87,14 +92,15 @@ namespace Wisp
                 var e = await Engine.Profile.AddBrowserExtensionAsync(BlockerDir);
                 foreach (var old in saved.Where(s => s.Value.folder.EndsWith("\\ublock")).Select(s => s.Key).ToList())
                 {
-                    var x = All.FirstOrDefault(a => a.Id == old); if (x != null) try { await x.Core.RemoveAsync(); } catch { }
+                    var x = All.FirstOrDefault(a => a.Id == old); if (x != null) try { await (await Real(old)).RemoveAsync(); } catch { }
                     saved.Remove(old);
                 }
                 saved[e.Id] = new Saved { folder = BlockerDir }; Save(); await Refresh();
             }
-            if (Blocker != null && Blocker.Enabled != Store.On("block")) await Blocker.Core.EnableAsync(Store.On("block"));
+            if (Blocker != null && Blocker.Enabled != Store.On("block")) await Enable(Blocker, Store.On("block"));
         }
 
+        static async Task<CoreWebView2BrowserExtension> Real(string id) => (await Engine.Profile.GetBrowserExtensionsAsync()).First(e => e.Id == id);
         static void Save() => Store.Write("extensions.json", saved);
 
         public static async Task Refresh()
@@ -109,7 +115,7 @@ namespace Wisp
         static Ext Describe(CoreWebView2BrowserExtension c, Saved s)
         {
             var m = Manifest(s.folder);
-            var x = new Ext { Core = c, Id = c.Id, Folder = s.folder, Pinned = s.pinned, IsBlocker = s.folder.Equals(BlockerDir, StringComparison.OrdinalIgnoreCase), Name = Words(s.folder, m, Str(m, "name")) ?? c.Name, About = Words(s.folder, m, Str(m, "description")) ?? "", Version = Str(m, "version") };
+            var x = new Ext { Enabled = c.IsEnabled, Id = c.Id, Folder = s.folder, Pinned = s.pinned, IsBlocker = s.folder.Equals(BlockerDir, StringComparison.OrdinalIgnoreCase), Name = Words(s.folder, m, Str(m, "name")) ?? c.Name, About = Words(s.folder, m, Str(m, "description")) ?? "", Version = Str(m, "version") };
             var act = Map(m, "action") ?? Map(m, "browser_action") ?? Map(m, "page_action");
             x.Popup = act == null ? null : Str(act, "default_popup");
             x.Options = Str(m, "options_page") ?? (Map(m, "options_ui") is Dictionary<string, object> o ? Str(o, "page") : null);
@@ -235,7 +241,7 @@ namespace Wisp
             if (id != null)
             {
                 folder = Path.Combine(Dir, id);
-                var old = All.FirstOrDefault(e => e.Id == id); if (old != null) await old.Core.RemoveAsync();
+                var old = All.FirstOrDefault(e => e.Id == id); if (old != null) await (await Real(id)).RemoveAsync();
                 if (Directory.Exists(folder)) Directory.Delete(folder, true);
                 Directory.Move(from, folder);
             }
@@ -245,11 +251,11 @@ namespace Wisp
         }
         public static async Task Remove(Ext e)
         {
-            await e.Core.RemoveAsync(); saved.Remove(e.Id); Save();
+            await (await Real(e.Id)).RemoveAsync(); saved.Remove(e.Id); Save();
             if (e.Folder.StartsWith(Dir)) try { Directory.Delete(e.Folder, true); } catch { }
             await Refresh();
         }
-        public static async Task Enable(Ext e, bool on) { await e.Core.EnableAsync(on); await Refresh(); }
+        public static async Task Enable(Ext e, bool on) { await (await Real(e.Id)).EnableAsync(on); await Refresh(); }
         public static void Pin(Ext e, bool on) { e.Pinned = saved[e.Id].pinned = on; Save(); Changed?.Invoke(); }
         public static void Drop(string folder) { try { if (folder.StartsWith(Dir)) Directory.Delete(folder, true); } catch { } }
 
@@ -310,7 +316,7 @@ namespace Wisp
         public static async Task ApplyBlocker(bool force = false)
         {
             if (Blocker == null) return;
-            if (Blocker.Enabled != Store.On("block")) { await Blocker.Core.EnableAsync(Store.On("block")); await Refresh(); }
+            if (Blocker.Enabled != Store.On("block")) await Enable(Blocker, Store.On("block"));
             if (!Store.On("block")) return;
             // Only wake uBlock's page when something is different from last time
             var want = Blocker.Id + "|" + Level + "|" + Store.On("cookies") + "|" + string.Join(",", Store.Allowed); var file = Path.Combine(Store.Data, "ublock-set");

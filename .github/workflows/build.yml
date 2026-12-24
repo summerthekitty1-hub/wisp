@@ -2,7 +2,7 @@ name: Build Wisp
 on:
   push: { branches: [main] }
   workflow_dispatch:
-permissions: { contents: read }
+permissions: { contents: write }
 jobs:
   build:
     runs-on: windows-latest
@@ -44,3 +44,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: test-results, path: shots }
+      - name: Save test pictures
+        if: always()
+        shell: bash
+        run: |
+          cd shots; rm -rf ext; git init -q -b test-results; git add -A
+          git -c user.name=wisp -c user.email=wisp@users.noreply.github.com commit -qm "Test pictures"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" test-results

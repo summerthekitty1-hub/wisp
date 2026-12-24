@@ -29,7 +29,7 @@ namespace Wisp
         async Task Check(string to)
         {
             dir = to; Directory.CreateDirectory(dir); Left = Top = 0; Width = 1000; Height = 720; Topmost = false; Activate();
-            await Until("engine", () => Engine.Profile != null); await Until("ublock", () => Extensions.Blocker != null);
+            await Until("engine", () => Engine.Started && Engine.Profile != null); await Until("ublock", () => Extensions.Blocker != null);
             Say("webview " + Engine.Env.BrowserVersionString); foreach (var e in Extensions.All) Say("ext " + e.Id + " " + e.Name + " " + e.Version + " on=" + e.Enabled);
             await Until("ublock settings sent", () => File.Exists(Path.Combine(Store.Data, "ublock-set")), 60);
             Say("ublock state " + await Extensions.Tell("(async()=>{const d=await chrome.runtime.sendMessage({what:'getOptionsPageData'});return JSON.stringify([d.defaultFilteringMode,d.enabledRulesets,d.hasOmnipotence])})()"));
@@ -39,7 +39,7 @@ namespace Wisp
             {
                 await Load("https://example.com/"); await Snap("example"); Say("history " + Store.History.Count + " title " + Current.Title);
                 await Load("https://en.wikipedia.org/wiki/Max_Verstappen"); Star(); await Snap("wikipedia");
-                Say("ad script: " + await Probe()); Store.Allow(Current.Host, true); await Extensions.ApplyBlocker(); Current.Core.Reload(); await Task.Delay(4000); Say("ad script when allowed here: " + await Probe()); Store.Allow(Current.Host, false); await Extensions.ApplyBlocker();
+                await Snap("wiki"); await Load("https://example.com/"); Say("ad script: " + await Probe()); Store.Allow(Current.Host, true); await Extensions.ApplyBlocker(); Current.Core.Reload(); await Task.Delay(4000); Say("on " + Current.Host + ", allowed here: " + await Probe()); Store.Allow(Current.Host, false); await Extensions.ApplyBlocker();
             });
             ShieldCard(); await Snap("shield"); CloseCards(); await Task.Delay(400); shutFor = null; MenuCard(); await Snap("menu"); CloseCards();
             await Try("adtest", async () => { Open("https://www.speedtest.net/", true, null); await Task.Delay(9000); await Snap("ads-site"); });
@@ -52,7 +52,13 @@ namespace Wisp
                 {
                     var g = await Extensions.Fetch(id); Say(g.Item2 + " | " + g.Item3); var x = await Extensions.Add(g.Item1, id); Say("added " + x.Name + " id same=" + (x.Id == id) + " popup=" + x.Popup + " options=" + x.Options + " icon=" + x.Icon);
                 }
-                await Task.Delay(4000); await Load("https://example.com/"); await Task.Delay(1500); Say("dark reader styles on page: " + await Js("document.querySelectorAll('style.darkreader').length")); await Snap("darkreader");
+                var mine = Path.Combine(dir, "ext"); Directory.CreateDirectory(mine);
+                File.WriteAllText(Path.Combine(mine, "manifest.json"), "{\"manifest_version\":3,\"name\":\"Probe\",\"version\":\"1\",\"permissions\":[\"tabs\",\"storage\",\"contextMenus\",\"scripting\"],\"host_permissions\":[\"<all_urls>\"],\"action\":{\"default_popup\":\"p.html\"},\"background\":{\"service_worker\":\"b.js\"},\"content_scripts\":[{\"matches\":[\"<all_urls>\"],\"js\":[\"c.js\"]}]}");
+                File.WriteAllText(Path.Combine(mine, "p.html"), "<body style='width:300px;height:150px'>Probe</body>"); File.WriteAllText(Path.Combine(mine, "b.js"), "chrome.runtime.onMessage.addListener((m,s,r)=>{r('hi '+(s.tab&&s.tab.id));});"); File.WriteAllText(Path.Combine(mine, "c.js"), "document.documentElement.dataset.probe='yes';chrome.runtime.sendMessage('x').then(r=>document.documentElement.dataset.bg=r);");
+                var pr = await Extensions.Add(mine, null); await Load("https://example.com/"); Say("content script " + await Js("[document.documentElement.dataset.probe,document.documentElement.dataset.bg].join()"));
+                Say("tabs api " + await In(pr, "(async()=>{const a=await chrome.tabs.query({active:true,currentWindow:true}),b=await chrome.tabs.query({});return JSON.stringify([a.map(t=>[t.id,t.url,t.windowId]),b.map(t=>[t.id,t.active,t.url,t.windowId])])})()"));
+                var before = Tabs.Count; Say("tabs.create " + await In(pr, "chrome.tabs.create({url:'https://example.org/?made'}).then(t=>JSON.stringify(t),e=>'ERR '+e)")); await Task.Delay(2000); Say("tabs after create " + before + " to " + Tabs.Count); await Snap("tabscreate");
+                await Extensions.Remove(pr); await Load("https://en.wikipedia.org/wiki/Zandvoort"); await Task.Delay(4000); Say("dark reader styles on page: " + await Js("document.querySelectorAll('style.darkreader').length")); await Snap("darkreader");
                 foreach (var x in Extensions.Mine.ToList()) { var p = new ExtPopup(this, x, puzzle); p.Show(); await Task.Delay(3500); Say("popup " + x.Name + " " + p.Width + "x" + p.Height); await Snap("popup"); p.Close(); }
                 Activate(); shutFor = null; ExtensionsCard(); await Snap("extcard"); CloseCards(); OpenOwn("extensions"); await Snap("extensions", 2000);
                 foreach (var x in Extensions.Mine.ToList()) await Extensions.Enable(x, false);
@@ -60,7 +66,7 @@ namespace Wisp
             await Try("keys", async () =>
             {
                 var n = Tabs.Count; Activate(); Current.View.Focus(); await Task.Delay(500); System.Windows.Forms.SendKeys.SendWait("^t"); await Task.Delay(1500); Say((Tabs.Count == n + 1 ? "ok   " : "FAIL ") + "ctrl+t from a page, tabs " + n + " to " + Tabs.Count);
-                System.Windows.Forms.SendKeys.SendWait("example.org{ENTER}"); await Task.Delay(4000); Say("typed address went to " + Current.Url); System.Windows.Forms.SendKeys.SendWait("^w"); await Task.Delay(800); Say((Tabs.Count == n ? "ok   " : "FAIL ") + "ctrl+w, tabs " + Tabs.Count);
+                Say("focus after ctrl+t " + Keyboard.FocusedElement + " active=" + IsActive); System.Windows.Forms.SendKeys.SendWait("example.org"); await Task.Delay(600); await Snap("keys"); Say("text " + address.Text); System.Windows.Forms.SendKeys.SendWait("{ENTER}"); await Task.Delay(4000); Say("typed address went to " + Current.Url + " focus=" + Keyboard.FocusedElement + " text=" + address.Text); System.Windows.Forms.SendKeys.SendWait("^w"); await Task.Delay(800); Say((Tabs.Count == n ? "ok   " : "FAIL ") + "ctrl+w, tabs " + Tabs.Count);
                 System.Windows.Forms.SendKeys.SendWait("^+t"); await Task.Delay(1500); Say((Tabs.Count == n + 1 ? "ok   " : "FAIL ") + "ctrl+shift+t " + Current.Url);
             });
             await Try("newwindow", async () => { await Load("https://example.com/"); var n = Tabs.Count; await Current.Core.CallDevToolsProtocolMethodAsync("Runtime.evaluate", "{\"expression\":\"window.open('https://example.org/')\",\"userGesture\":true}"); await Task.Delay(3000); Say((Tabs.Count == n + 1 ? "ok   " : "FAIL ") + "new window opens as a tab: " + Current.Url + " " + Current.Title); });
@@ -76,6 +82,11 @@ namespace Wisp
             await Try("private", async () => { NewPrivate(); await Task.Delay(9000); await Snap("private"); foreach (var p in Process.GetProcessesByName("Wisp")) if (p.Id != Process.GetCurrentProcess().Id) p.CloseMainWindow(); await Task.Delay(6000); var tmp = Path.Combine(Path.GetTempPath(), "WispPrivate"); Say("private leftovers " + (Directory.Exists(tmp) ? Directory.GetDirectories(tmp).Length : 0)); });
             var err = Path.Combine(Store.Data, "errors.txt"); if (File.Exists(err)) File.Copy(err, Path.Combine(dir, "errors.txt"), true);
             Say("done"); Store.Set("warn", false); Close();
+        }
+        async Task<string> In(Ext x, string code)
+        {
+            var v = new Microsoft.Web.WebView2.Wpf.WebView2 { Width = 10, Height = 10, Visibility = Visibility.Hidden }; Views.Children.Add(v); await v.EnsureCoreWebView2Async(Engine.Env); v.CoreWebView2.Navigate("chrome-extension://" + x.Id + "/" + x.Popup); await Task.Delay(1500);
+            var call = v.CoreWebView2.CallDevToolsProtocolMethodAsync("Runtime.evaluate", Store.Json.Serialize(new { expression = code, awaitPromise = true, returnByValue = true })); var r = await Task.WhenAny(call, Task.Delay(8000)) == call ? await call : "no answer"; Views.Children.Remove(v); v.Dispose(); return r;
         }
         Task<string> Probe() => Current.Core.CallDevToolsProtocolMethodAsync("Runtime.evaluate", "{\"expression\":\"fetch('https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js',{mode:'no-cors'}).then(r=>'loaded',e=>'blocked')\",\"awaitPromise\":true}");
     }

@@ -38,7 +38,7 @@ namespace Wisp
             await v.EnsureCoreWebView2Async(Engine.Env);
             if (View != v) return;
             var c = v.CoreWebView2; var s = c.Settings;
-            if (Engine.Profile == null) { Engine.Profile = c.Profile; Engine.Tune(); await Extensions.Start(); }
+            if (!Engine.Started) { Engine.Started = true; Engine.Tune(); await Extensions.Start(); }
             v.ZoomFactor = double.Parse(Store.Str("zoom").TrimEnd('%')) / 100;
             s.IsSwipeNavigationEnabled = false; c.IsMuted = Muted;
             c.AddWebResourceRequestedFilter("wisp://*", CoreWebView2WebResourceContext.All);
