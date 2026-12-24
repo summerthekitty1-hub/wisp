@@ -91,7 +91,7 @@ namespace Wisp
 
         void Completed(object o, CoreWebView2NavigationCompletedEventArgs e)
         {
-            Loading = false;
+            Loading = false; Opened = DateTime.UtcNow;
             if (!e.IsSuccess && tryPlain && Url.StartsWith("https://") && (e.WebErrorStatus == CoreWebView2WebErrorStatus.CannotConnect || e.WebErrorStatus == CoreWebView2WebErrorStatus.ConnectionReset || e.WebErrorStatus == CoreWebView2WebErrorStatus.Timeout || e.WebErrorStatus == CoreWebView2WebErrorStatus.ConnectionAborted))
             { tryPlain = false; Go("http://" + Url.Substring(8)); return; }
             tryPlain = false;
@@ -146,6 +146,16 @@ namespace Wisp
             catch (Exception e) { App.Log(e); }
         }
 
+        // Asks the page to hand back memory it isn't using right now
+        public DateTime Opened = DateTime.MaxValue, Trimmed; public bool Trimming;
+        public async Task Trim()
+        {
+            if (Core == null || Trimming || Loading) return; Trimming = true; Trimmed = DateTime.UtcNow;
+            try { Core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low; await Task.Delay(1500); if (Active && Core != null && MainWindow.Me.WindowState != WindowState.Minimized) Core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Normal; }
+            catch { }
+            finally { Trimming = false; }
+        }
+
         // Pointing at a tab that was let go of starts loading it, so it is nearly ready by the click
         public void Peek() { if (View == null && Asleep && !OnStart) { Asleep = false; Left = DateTime.UtcNow; Go(Url); } }
 
@@ -181,6 +191,7 @@ namespace Wisp
         public static bool MiddleClicked() => GetAsyncKeyState(4) != 0;
         [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern IntPtr SetFocus(IntPtr h);
         [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern IntPtr GetFocus();
+        [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool IsChild(IntPtr parent, IntPtr h);
         [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] public struct Box { public int L, T, R, B; }
         [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] struct Screen { public int Size; public Box All, Work; public int Flags; }
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, int f);

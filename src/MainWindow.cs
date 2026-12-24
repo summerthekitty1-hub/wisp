@@ -39,7 +39,7 @@ namespace Wisp
         readonly Button back, forward, reload, home, star, key, menu, download, puzzle, addExt, min, max, shut;
         readonly StackPanel left = new StackPanel { Orientation = Orientation.Horizontal }, right = new StackPanel { Orientation = Orientation.Horizontal }, pins = new StackPanel { Orientation = Orientation.Horizontal }, captions = new StackPanel { Orientation = Orientation.Horizontal };
         readonly Border addressBox = new Border { CornerRadius = new CornerRadius(10), Height = 36 };
-        readonly DispatcherTimer sleeper = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
+        readonly DispatcherTimer sleeper = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
         readonly string[] startLinks;
         readonly List<Popup> cards = new List<Popup>();
         readonly Task engine; public Task Engined => engine;
@@ -177,7 +177,13 @@ namespace Wisp
         {
             for (var i = 0; i < 20 && t.View == null; i++) await Task.Delay(50);
             if (t != Current || t.View == null || !IsActive) return;
-            Native.SetFocus(new WindowInteropHelper(this).Handle); Keyboard.ClearFocus(); t.View.Focus();
+            // Sometimes the focus gets stuck on the empty frame around a page. Try until the page itself has it.
+            var h = new WindowInteropHelper(this).Handle;
+            for (var i = 0; i < 8 && t == Current && t.View != null && IsActive && !address.IsKeyboardFocusWithin | i == 0; i++)
+            {
+                if (i > 0 && Native.GetFocus() == IntPtr.Zero) return;
+                Native.SetFocus(h); Keyboard.ClearFocus(); t.View.Focus(); await Task.Delay(80);
+            }
         }
         // Web pages keep the real keyboard focus for a moment while they open or hide, so take it back until it sticks
         async void FocusAddress()
@@ -217,6 +223,9 @@ namespace Wisp
                 var s = Store.Str("sleepAfter"); var minutes = s.StartsWith("1 h") ? 60 : int.Parse(s.Split(' ')[0]);
                 foreach (var t in others) if ((DateTime.UtcNow - t.Left).TotalMinutes >= minutes) await t.Sleep(false);
             }
+            // A page needs far more memory to open than to stay open. Ask for the rest back once it has settled, and again if it grows.
+            var now = Current; var capped = int.TryParse(Store.Str("limit").Split(' ')[0], out var most);
+            if (capped && now?.Core != null && !now.Loading && (DateTime.UtcNow - now.Opened).TotalSeconds > 6 && (now.Trimmed < now.Opened || (DateTime.UtcNow - now.Trimmed).TotalSeconds > 60 && Engine.Memory() > most * 1048576L)) await now.Trim();
             // Over the limit: let go of the tabs that haven't been used for longest
             if (!int.TryParse(Store.Str("limit").Split(' ')[0], out var limit)) return;
             foreach (var t in others)
@@ -520,7 +529,7 @@ namespace Wisp
         // Catches shortcuts even when nothing in the window has the focus, such as right after a tab closed
         void RawKeys(ref MSG m, ref bool handled)
         {
-            if (handled || m.message != 0x100 && m.message != 0x104 || !IsActive || m.hwnd != new WindowInteropHelper(this).Handle) return;
+            if (handled || m.message != 0x100 && m.message != 0x104 || !IsActive || m.hwnd != new WindowInteropHelper(this).Handle && !Native.IsChild(new WindowInteropHelper(this).Handle, m.hwnd)) return;
             if (Shortcut(KeyInterop.KeyFromVirtualKey((int)m.wParam), ((long)m.lParam & 0x40000000) != 0)) handled = true;
         }
         bool Shortcut(Key k, bool again)

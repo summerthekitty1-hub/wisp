@@ -19,21 +19,16 @@ jobs:
           foreach ($v in 'bold','bnew') { $env:WISP_TEST = "$pwd\$v.txt"; $p = Start-Process $v/Wisp.exe -PassThru; if (-not $p.WaitForExit(150000)) { 'TIMED OUT' | Add-Content "$v.txt"; Stop-Process -Name Wisp -Force }; Start-Sleep 3; "=== $v"; Get-Content "$v.txt"; Get-Content "$env:TEMP\wisp-selftest\errors.txt" -ErrorAction Ignore }
   youtube:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         include:
           - { n: plain, f: ' ' }
-          - { n: lowend, f: '--enable-low-end-device-mode' }
-          - { n: size, f: '--js-flags=--optimize-for-size' }
-          - { n: semi, f: '"--js-flags=--optimize-for-size --max-semi-space-size=1"' }
-          - { n: both, f: '--enable-low-end-device-mode "--js-flags=--optimize-for-size --max-semi-space-size=1"' }
-          - { n: lite, f: '--enable-low-end-device-mode --js-flags=--lite-mode' }
     steps:
       - uses: actions/checkout@v4
       - shell: pwsh
         env: { WISP_FLAGS: "${{ matrix.f }}" }
         run: |
           dotnet build Wisp.csproj -c Release -p:SelfTest=true -p:Bench=true -o bnew -v q; if ($LASTEXITCODE) { exit 1 }
-          foreach ($i in 1,2) { $env:WISP_TEST = "$pwd\y$i.txt"; $p = Start-Process bnew/Wisp.exe -PassThru; if (-not $p.WaitForExit(240000)) { 'TIMED OUT' | Add-Content "y$i.txt"; Stop-Process -Name Wisp -Force }; Start-Sleep 3; "=== ${{ matrix.n }} $i"; Get-Content "y$i.txt"; Get-Content "$env:TEMP\wisp-selftest\errors.txt" -ErrorAction Ignore }
+          foreach ($i in 1,2) { $env:WISP_TEST = "$pwd\y$i.txt"; $p = Start-Process bnew/Wisp.exe -PassThru; if (-not $p.WaitForExit(420000)) { 'TIMED OUT' | Add-Content "y$i.txt"; Stop-Process -Name Wisp -Force }; Start-Sleep 3; "=== ${{ matrix.n }} $i"; Get-Content "y$i.txt"; Get-Content "$env:TEMP\wisp-selftest\errors.txt" -ErrorAction Ignore }

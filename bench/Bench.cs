@@ -26,20 +26,30 @@ namespace Wisp
             void Mem(string n) => Say("MEM " + n + " " + (Engine.Memory() >> 20) + " =" + string.Concat(Engine.Env.GetProcessInfos().Select(p => " " + (Native.InRam(p.ProcessId) >> 20) + p.Kind.ToString().Substring(0, 1))));
             async Task Trim() { Current.Core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low; await Task.Delay(2500); Current.Core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Normal; }
             async Task<string> Js(string c) => await Current.Core.ExecuteScriptAsync(c);
+            long Commit() { long n = Process.GetCurrentProcess().PrivateMemorySize64; foreach (var p in Engine.Env.GetProcessInfos()) try { n += Process.GetProcessById(p.ProcessId).PrivateMemorySize64; } catch { } return n >> 20; }
             Store.Set("limit", "No limit");
-            await Web("https://example.com/"); await Task.Delay(1500);
-            for (var i = 0; i < 3; i++) Say("speed " + await Js("(()=>{const t=performance.now();let a=[];for(let i=0;i<300000;i++)a.push({i,s:'x'+i});a.sort((p,q)=>q.i-p.i);const j=JSON.parse(JSON.stringify(a));let n=0;for(let k=0;k<3e7;k++)n+=k%7;for(let k=0;k<3000;k++){const d=document.createElement('p');d.textContent=k;document.body.append(d);d.offsetHeight}return Math.round(performance.now()-t)})()"));
-            await Web("https://www.youtube.com/"); await Task.Delay(25000); Mem("home"); await Trim(); await Task.Delay(2000); Mem("home-trim"); await Task.Delay(20000); Mem("home-later");
-            await Web("https://www.youtube.com/watch?v=aqz-KE-bpKQ"); await Task.Delay(4000); await Js("(()=>{const v=document.querySelector('video');if(v){v.muted=true;v.play()}})()"); await Task.Delay(25000);
-            var q = "(()=>{const v=document.querySelector('video');if(!v)return 'none '+document.title;const p=v.getVideoPlaybackQuality();return [v.currentTime|0,v.videoWidth,p.totalVideoFrames,p.droppedVideoFrames,v.error&&v.error.code,document.title].join(' ')})()";
-            Mem("watch"); Say("video " + await Js(q)); await Trim(); await Task.Delay(2000); Mem("watch-trim"); await Task.Delay(20000); Mem("watch-later"); Say("video " + await Js(q));
-            using (var b = new System.Drawing.Bitmap(1024, 768)) { using (var g = System.Drawing.Graphics.FromImage(b)) g.CopyFromScreen(0, 0, 0, 0, b.Size); b.Save(to + ".png"); }
+            await Web("https://www.youtube.com/"); await Task.Delay(20000); Mem("home"); Say("commit " + Commit()); await Trim(); await Task.Delay(1500); Mem("home-trim"); Say("commit " + Commit());
+            var scroll = Stopwatch.StartNew(); Say("busy ms after trim " + await Js("(()=>{const t=performance.now();for(const e of document.querySelectorAll('*'))e.getBoundingClientRect();document.body.style.width='90%';document.body.offsetHeight;document.body.style.width='';document.body.offsetHeight;return Math.round(performance.now()-t)})()"));
+            Store.Set("limit", "200 MB");
+            foreach (var u in new[] { "https://www.youtube.com/", "https://www.youtube.com/watch?v=aqz-KE-bpKQ", "https://www.reddit.com/", "https://www.bbc.com/news", "https://www.twitch.tv/" }) { await Web(u); await Task.Delay(9000); Mem("auto-9s"); await Task.Delay(21000); Mem("auto-30s " + Current.Title); }
+            // a real video, with frames counted before, during and after memory is handed back
+            await Web("https://commons.wikimedia.org/wiki/Main_Page"); await Js("(async()=>{const r=await fetch('/w/api.php?action=query&titles=File:Big_Buck_Bunny_4K.webm&prop=videoinfo&viprop=derivatives&format=json');const j=await r.json();const d=Object.values(j.query.pages)[0].videoinfo[0].derivatives;const s=d.find(x=>/720p/.test(x.transcodekey||''))||d[0];document.body.innerHTML='<video muted autoplay loop style=\"width:900px\"></video>';const v=document.querySelector('video');v.src=s.src;v.play();document.title=s.src})()");
+            for (var i = 0; i < 30 && !(await Js("document.querySelector('video')&&document.querySelector('video').currentTime>3")).Contains("true"); i++) await Task.Delay(1000);
+            async Task Frames(string n) { var q = "(()=>{const v=document.querySelector('video');if(!v)return'no video';const p=v.getVideoPlaybackQuality();return [v.currentTime.toFixed(1),p.totalVideoFrames,p.droppedVideoFrames].join(' ')})()"; Say("video " + n + " " + await Js(q)); }
+            await Frames("start"); await Task.Delay(10000); await Frames("10s normal"); await Trim(); await Task.Delay(500); await Frames("just after trim"); await Task.Delay(7000); await Frames("10s with trim"); Mem("video");
             Close();
         }
 
         async Task PressKeys(Action<string> say)
         {
             const byte T = 0x54, W = 0x57, Ctrl = 0x11; Activate(); await Task.Delay(1500);
+            Navigate("https://example.com/"); await Task.Delay(6000);
+            foreach (var round in new[] { 1, 2 })
+            {
+                Open(Pages.Start, true, null); await Task.Delay(700); Close(Current); await Task.Delay(1200); Native.SetFocus(Current.View.Handle); await Task.Delay(200); var had = Tabs.Count;
+                keybd_event(Ctrl, 0, 0, IntPtr.Zero); await Hit(T); keybd_event(Ctrl, 0, 2, IntPtr.Zero); await Task.Delay(1200); say((Tabs.Count == had + 1 ? "ok   " : "FAIL ") + "ctrl+t with the focus stuck on the page frame, round " + round); while (Tabs.Count > had) Close(Current); await Task.Delay(800);
+            }
+            Open(Pages.Start, true, null); Close(Tabs[0]); await Task.Delay(800);
             foreach (var page in new[] { false, true })
             {
                 if (page) { Navigate("https://example.com/"); await Task.Delay(6000); Current.View.Focus(); await Task.Delay(800); }
