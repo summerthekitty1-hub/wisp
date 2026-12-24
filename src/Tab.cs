@@ -310,6 +310,18 @@ namespace Wisp
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int c); public static void Restore(IntPtr h) => ShowWindow(h, 9);
         public static Box Place(IntPtr h) { GetWindowRect(h, out var b); return b; }
         public static Box ScreenOf(IntPtr h) { var s = new Screen { Size = System.Runtime.InteropServices.Marshal.SizeOf(typeof(Screen)) }; GetMonitorInfo(MonitorFromWindow(h, 2), ref s); return s.All; }
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr MonitorFromRect(ref Box b, int f);
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] struct Going { public IntPtr H, After; public int X, Y, W, T; public uint F; }
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] struct Limits { public Spot None, Max, At, Least, Most; }
+        // Answers for a window that covers its whole screen: where it may go (0x46) and how large it may be (0x24)
+        public static bool Whole(IntPtr h, int m, IntPtr l)
+        {
+            if (m == 0x24) { var s = ScreenOf(h); var x = System.Runtime.InteropServices.Marshal.PtrToStructure<Limits>(l); x.At = new Spot(); x.Max = x.Most = new Spot { X = s.R - s.L, Y = s.B - s.T }; System.Runtime.InteropServices.Marshal.StructureToPtr(x, l, false); return true; }
+            var g = System.Runtime.InteropServices.Marshal.PtrToStructure<Going>(l); if ((g.F & 3) == 3 || g.X < -30000) return false;
+            var to = new Box { L = g.X, T = g.Y, R = g.X + g.W, B = g.Y + g.T }; if ((g.F & 3) != 0) to = Place(h);
+            var a = new Screen { Size = System.Runtime.InteropServices.Marshal.SizeOf(typeof(Screen)) }; if (!GetMonitorInfo(MonitorFromRect(ref to, 2), ref a)) return false;
+            g.X = a.All.L; g.Y = a.All.T; g.W = a.All.R - a.All.L; g.T = a.All.B - a.All.T; g.F &= ~3u; System.Runtime.InteropServices.Marshal.StructureToPtr(g, l, false); return true;
+        }
         public static void PlaceAt(IntPtr h, Box b) => SetWindowPos(h, IntPtr.Zero, b.L, b.T, b.R - b.L, b.B - b.T, 0x334);
         [System.Runtime.InteropServices.ComImport, System.Runtime.InteropServices.Guid("602D4995-B13A-429b-A66E-1935E44F4317"), System.Runtime.InteropServices.InterfaceType(System.Runtime.InteropServices.ComInterfaceType.InterfaceIsIUnknown)]
         interface ITaskbar { void HrInit(); void AddTab(IntPtr h); void DeleteTab(IntPtr h); void ActivateTab(IntPtr h); void SetActiveAlt(IntPtr h); void MarkFullscreenWindow(IntPtr h, [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)] bool on); }

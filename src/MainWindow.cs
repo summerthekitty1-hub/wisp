@@ -114,7 +114,9 @@ namespace Wisp
             WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = Store.Str("size") == "Compact" ? 42 : 50, CornerRadius = new CornerRadius(0), GlassFrameThickness = new Thickness(0, 0, 0, 1), NonClientFrameEdges = NonClientFrameEdges.Left | NonClientFrameEdges.Right | NonClientFrameEdges.Bottom, ResizeBorderThickness = new Thickness(6), UseAeroCaptionButtons = false });
         }
 
-        protected override void OnSourceInitialized(EventArgs e) { base.OnSourceInitialized(e); Frame(); Maximized(); }
+        protected override void OnSourceInitialized(EventArgs e) { base.OnSourceInitialized(e); HwndSource.FromHwnd(new WindowInteropHelper(this).Handle).AddHook(Sized); Frame(); Maximized(); }
+        // Windows keeps a maximized window to the space beside the taskbar unless it is told otherwise
+        IntPtr Sized(IntPtr h, int m, IntPtr w, IntPtr l, ref bool done) { if (full && (m == 0x46 || m == 0x24)) done = Native.Whole(h, m, l); return IntPtr.Zero; }
         void Frame()
         {
             var h = new WindowInteropHelper(this).Handle; if (h == IntPtr.Zero) return;
