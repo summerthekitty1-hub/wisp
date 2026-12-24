@@ -260,18 +260,16 @@ namespace Wisp
         // Pointing at a tab that was let go of starts loading it, so it is nearly ready by the click
         public void Peek() { try { if (Core?.IsSuspended == true) { Core.Resume(); Asleep = false; Left = DateTime.UtcNow; Tell(); return; } } catch { } if (View == null && Asleep && !OnStart) { Asleep = false; Left = DateTime.UtcNow; again = shot != null; Go(Url); } }
 
+        bool written;
         // Pauses the page. "unload" lets go of it completely; it loads again when the tab is opened.
         public async Task Sleep(bool unload)
         {
             if (Core == null || Active || Downloading || InUse && Store.On("sound")) return;
             try
             {
-                if (unload && !Loading)
-                {
-                    if (!Core.IsSuspended) { var y = await Core.ExecuteScriptAsync("[...document.querySelectorAll('input,textarea')].some(e=>!/^(hidden|submit|button|checkbox|radio)$/.test(e.type)&&e.value!==e.defaultValue)?-1:Math.round(scrollY)"); if (y == "-1") return; int.TryParse(y, out scroll); }
-                    if (Active) return;
-                    Unload(); Asleep = true; Tell(); return;
-                }
+                // Remember the spot on the page, and whether something was typed into it, while the page can still answer
+                if (!Core.IsSuspended && !Loading) { var y = await Core.ExecuteScriptAsync("[...document.querySelectorAll('input,textarea')].some(e=>!/^(hidden|submit|button|checkbox|radio)$/.test(e.type)&&e.value!==e.defaultValue)?-1:Math.round(scrollY)"); written = y == "-1"; int.TryParse(y, out scroll); if (Active || Core == null) return; }
+                if (unload && !Loading) { if (written) return; Unload(); Asleep = true; Tell(); return; }
                 if (!Asleep && await Core.TrySuspendAsync()) { if (Active) { Core.Resume(); return; } Asleep = true; Tell(); }
             }
             catch { }
