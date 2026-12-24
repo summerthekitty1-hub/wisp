@@ -1,0 +1,91 @@
+20:33:25 webview 158.0.4370.61
+20:33:35 ok   load https://example.com/ 128ms
+20:33:37 history 1 title Example Domain
+20:33:39 ok   load https://en.wikipedia.org/wiki/Max_Verstappen 1076ms
+20:33:42 ok   load https://example.com/ 231ms
+20:33:44 ads before: {"result":{"type":"string","value":"loaded,loaded,loaded,loaded"}}
+20:34:01 ok   chrome passwords imported 3 skipped 1
+20:34:01 ok   firefox passwords imported 1 total 4
+20:34:01 ok   logins file is encrypted; names only in memory True
+20:34:05 ok   key button shows
+20:34:06 ok   login filled in
+20:34:06 ok   another site's login is refused
+20:34:06 ok   load https://example.org/ 328ms
+20:34:08 ok   no key on other sites
+20:34:10 page has a secret in it: false
+20:34:10 ok   who owns an address a.b.kawasaki.jp
+20:34:10 ok   logins stay with their site
+20:34:18 sign-in https://github.com/login "boxes 3, name true, password true" at https://github.com/login
+20:34:26 sign-in https://discord.com/login "boxes 2, name true, password true" at https://discord.com/login
+20:34:27   details "{\"title\":\"Discord\",\"text\":\"QR code login is now ready\\nWelcome back!\\nWe're so excited to see you again!\\nEmail or Phone Number*\\nPassword*\\nForgot your\",\"mark\":true,\"in\":[\"text,email,uid_10,username webauthn,19,1,visible,true,false\",\"password,password,uid_12,current-password,14,1,visible,true,false\"]}"
+20:34:27   watch ready True logins 1
+20:34:35 sign-in https://www.reddit.com/login/ "boxes 0, name false, password false" at https://www.reddit.com/login/
+20:34:36   details "{\"title\":\"Reddit - Prove your humanity\",\"text\":\"Prove your humanity\\n\\nWe’re committed to safety and security. But not for bots. Complete the challenge below and let us k\",\"mark\":true,\"in\":[]}"
+20:34:36   watch ready True logins 1
+20:34:44 sign-in https://www.roblox.com/login "boxes 3, name true, password true" at https://www.roblox.com/login
+20:34:52 sign-in https://accounts.google.com/ "boxes 1, name true, password false" at https://accounts.google.com/v3/signin/identifier
+20:35:00 sign-in https://www.twitch.tv/login "boxes 1, name true, password false" at https://www.twitch.tv/login
+20:35:01   details "{\"title\":\"Log In - Twitch\",\"text\":\"Log in to Twitch\\nEmail or Username\\n\\nTrouble logging in?\\nContinue\\n\\nor\\n\\nContinue with Google\\n\\nContinue with Amazon\\n\\nContin\",\"mark\":true,\"in\":[\"text,,login-username,username webauthn,19,1,visible,true,false\"]}"
+20:35:01   watch ready True logins 1
+20:35:09 sign-in https://store.steampowered.com/login/ "boxes 3, name true, password true" at https://store.steampowered.com/login/
+20:35:10   details "{\"title\":\"Sign In\",\"text\":\"STORE\\nCOMMUNITY\\nABOUT\\nSUPPORT\\nInstall Steam sign in  |  language\\nSign in\\nStore\\nCommunity\\nAbout\\nSupport\\nChange language\\nG\",\"mark\":true,\"in\":[\"submit,,,,2,0,visible,true,false\",\"hidden,snr,,,9,0,visible,true,false\",\"text,term,,off,0,1,visible,true,false\",\"text,,_R_qr4dlbaa_,,19,1,visible,true,false\",\"password,,_R_qr4dlbaaH1_,,14,1,visible,true,false\"]}"
+20:35:10   watch ready True logins 1
+20:35:18 sign-in https://www.epicgames.com/id/login "boxes 0, name false, password false" at https://www.epicgames.com/id/login
+20:35:26 sign-in https://www.instagram.com/accounts/login/ "boxes 0, name false, password false" at https://www.instagram.com/accounts/login/
+20:35:34 sign-in https://www.netflix.com/login "boxes 2, name true, password true" at https://www.netflix.com/login
+20:35:43 sign-in https://accounts.spotify.com/en/login "boxes 1, name true, password false" at https://accounts.spotify.com/en/login
+20:35:43 ok   load https://example.com/ 317ms
+20:35:47 ok   form that shows up later: "boxes 2, name true, password true"
+20:35:48 ok   load https://example.com/?2 109ms
+20:35:51 ok   sign-up form is left alone: "boxes 3, name false, password false"
+20:35:51 ok   load https://example.com/?3 101ms
+20:35:57 ok   after following a link: "boxes 2, name true, password true"
+20:36:05 ok   page that was loaded early: before "boxes 3, name false, password false" after "boxes 3, name true, password true"
+20:36:10 ok   logins imported by an older version: "boxes 3, name true, password true"
+20:36:11 icon discord.com needed False got True shows True
+20:36:11 icon discord.gg needed True got True shows True
+20:36:11 icon www.foxsports.com needed True got True shows True
+20:36:12 icon www.fox.com needed True got True shows True
+20:36:12 icon www.fifa.com needed True got True shows True
+20:36:12 icon www.google.com needed True got True shows True
+20:36:13 icon github.com needed True got True shows True
+20:36:15 ok   blank icons replaced after 2462ms
+20:36:27 add button Visible
+20:36:27 Dark Reader | It will be able to read and change everything on every website. Only add it if you trust it.
+20:36:27 added Dark Reader id same=True popup=ui/popup/index.html options=ui/popup/index.html icon=C:\Users\runneradmin\AppData\Local\Temp\wisp-selftest\Extensions\eimadpbcbfnmbkopoojfekhnkhdbieeh\icons\dr_48.png
+20:36:29 uBlock Origin Lite | It will be able to read and change everything on every website. Only add it if you trust it.
+20:36:30 added uBlock Origin Lite id same=True popup=popup.html options=dashboard.html icon=C:\Users\runneradmin\AppData\Local\Temp\wisp-selftest\Extensions\ddkjiahejlhfcafbddmgiahcphecmpfh\img\icon_32.png
+20:36:35 ok   load https://example.com/ 336ms
+20:36:36 ads with ublock lite from the store: {"result":{"type":"string","value":"loaded,blocked,blocked,loaded"}}
+20:36:36 ok   load https://example.com/ 113ms
+20:36:38 content script "yes,hi 696799610"
+20:36:39 tabs api {"result":{"type":"string","value":"[[[696799612,\"chrome-extension://pdfpoghdeopnlogmhbfmkjbpolaelehp/p.html\",696799611]],[[696799588,true,\"https://example.com/?4\",696799587],[696799606,true,\"diglett://history/\",696799605],[696799608,true,\"https://chromewebstore.google.com/detail/dark-reader/eimadpbcbfnmbkopoojfekhnkhdbieeh\",696799607],[696799610,true,\"https://example.com/\",696799609],[696799612,true,\"chrome-extension://pdfpoghdeopnlogmhbfmkjbpolaelehp/p.html\",696799611]]]"}}
+20:36:41 tabs.create {"result":{"type":"undefined"}}
+20:36:43 tabs after create 7 to 7
+20:36:45 ok   load https://en.wikipedia.org/wiki/Zandvoort 673ms
+20:36:50 dark reader styles on page: 28
+20:36:57 popup uBlock Origin Lite 273x375 sees {"result":{"type":"string","value":"[\"https://en.wikipedia.org/wiki/Zandvoort\"]"}}
+20:37:02 popup Dark Reader 276x580 sees {"result":{"type":"string","value":"[\"https://en.wikipedia.org/wiki/Zandvoort\"]"}}
+20:37:08 ok   ctrl+t from a page, tabs 8 to 9
+20:37:08 focus after ctrl+t System.Windows.Controls.TextBox active=True
+20:37:10 text example.org
+20:37:14 typed address went to https://example.org/ focus= text=example.org
+20:37:15 ok   ctrl+w, tabs 8
+20:37:16 ok   ctrl+shift+t https://example.org/
+20:37:23 ok   ctrl+t, website, ctrl+w, ctrl+t
+20:37:24 ok   load https://example.com/ 234ms
+20:37:29 ok   new window opens as a tab: https://example.org/ Example Domain
+20:37:29 ok   load https://example.com/ 226ms
+20:37:32 ok   website can't open settings: https://example.com/ fetch: {"result":{"type":"string","value":"blocked TypeError: Failed to fetch"}}
+20:37:34 downloads done C:\Users\runneradmin\Downloads\wisp-test.txt
+20:37:35 tabs 10 memory MB 308
+20:37:41 asleep 9 memory MB 261
+20:37:47 unloaded 9 memory MB 192
+20:37:53 woke https://en.wikipedia.org/wiki/Zandvoort view=True title=Zandvoort - Wikipedia
+20:37:56 overhang 8,8,8,8 view 0,98 to 1024,720
+20:37:59 ok   maximized edges 0,98 to 1024,98
+20:38:01 ok   maximized edges 0,98 to 1024,98
+20:38:03 ok   maximized edges 0,98 to 1024,98
+20:38:06 ok   maximized edges 0,98 to 1024,98
+20:38:22 private leftovers 0
+20:38:22 done
