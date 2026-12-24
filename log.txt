@@ -1,0 +1,14 @@
+Z ok   added Twitch https://twitch.tv
+Z speed 20 refills 2ms
+Z weigh start page with 9 shortcuts: 59 MB, reserved 0 = own 59
+Z weigh empty tab, engine ready: 108 MB, reserved 175 = own 55 23B 11R 2U 5U 8G
+Z speed wiki cold 273 warm 1490 740
+Z weigh one wikipedia tab: 112 MB, reserved 375 = own 56 32B 1R 6U 7U 7G
+Z speed github 1041 bbc 1302 youtube 606
+Z weigh one youtube tab: 159 MB, reserved 503 = own 57 36B 33R 3U 5U 13U 10G
+Z weigh youtube and 4 wikipedia: 238 MB, reserved 669 = own 50 40B 87R 1R 4R 8R 14R 3U 4U 11U 10G
+Z weigh the same 30s later: 203 MB, reserved 593 = own 40 40B 0R 24R 33R 31R 0R 3U 6U 11U 10G
+Z speed back to youtube 70ms
+Z weigh another program in front: 222 MB, reserved 604 = own 41 40B 35R 8R 34R 31R 1R 3U 6U 11U 9G
+Z weigh back in front: 128 MB, reserved 608 = own 43 40B 4R 8R 0R 0R 1R 3U 6U 11U 9G
+Z ok   done
