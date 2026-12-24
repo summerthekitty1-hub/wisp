@@ -525,7 +525,7 @@ namespace Wisp
         }
         bool Shortcut(Key k, bool again)
         {
-            var c = Keyboard.Modifiers.HasFlag(ModifierKeys.Control); var sh = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift); var alt = Keyboard.Modifiers.HasFlag(ModifierKeys.Alt); var k = e.Key == Key.System ? e.SystemKey : e.Key;
+            var c = Keyboard.Modifiers.HasFlag(ModifierKeys.Control); var sh = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift); var alt = Keyboard.Modifiers.HasFlag(ModifierKeys.Alt);
             Action a = null;
             if (c && !alt)
             {
