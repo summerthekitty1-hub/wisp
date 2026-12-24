@@ -23,6 +23,7 @@ namespace Wisp
             void Say(string s) => File.AppendAllText(to, s + "\r\n");
             Store.Set("warn", false);
             if (Environment.GetEnvironmentVariable("WISP_MODE") == "game") { try { await Gaming(Say); } catch (Exception e) { Say("Z FAIL " + e); } Process.GetProcessesByName("fakegame").ToList().ForEach(p => p.Kill()); Close(); return; }
+            if (Environment.GetEnvironmentVariable("WISP_MODE") == "cpu") { try { await Cpu(Say); } catch (Exception e) { Say("Z FAIL " + e); } Close(); return; }
             if (Environment.GetEnvironmentVariable("WISP_MODE") == "disk") { try { await Disk(Say); } catch (Exception e) { Say("Z FAIL " + e); } Close(); return; }
             if (Environment.GetEnvironmentVariable("WISP_MODE") == "mem") { try { await Weigh(Say, to); } catch (Exception e) { Say("Z FAIL " + e); } Close(); return; }
             if (Environment.GetEnvironmentVariable("WISP_MODE") == "ext") { try { await Exts(Say, to); } catch (Exception e) { Say("Z FAIL " + e); } Close(); return; }
@@ -68,6 +69,30 @@ namespace Wisp
             }
             say("Z ok   done");
         }
+        // Processor time while nothing in particular is going on, in percent of one core
+        async Task Cpu(Action<string> say)
+        {
+            Activate(); await Task.Delay(8000);
+            Dictionary<string, double> Now() { var d = new Dictionary<string, double>(); void Add(string n, int id) { try { using (var p = Process.GetProcessById(id)) d[n + ":" + id] = p.TotalProcessorTime.TotalMilliseconds; } catch { } } Add("Diglett", Process.GetCurrentProcess().Id); if (Engine.Env != null) try { foreach (var p in Engine.Env.GetProcessInfos()) Add(p.Kind.ToString(), p.ProcessId); } catch { } return d; }
+            async Task Run(string n)
+            {
+                var a = Now(); var gc = GC.CollectionCount(0); var w = Stopwatch.StartNew(); await Task.Delay(30000); var b = Now(); var ms = w.Elapsed.TotalMilliseconds;
+                var all = b.Select(x => new { kind = x.Key.Split(':')[0], cpu = (x.Value - (a.TryGetValue(x.Key, out var was) ? was : 0)) / ms * 100 }).ToList();
+                say("Z cpu " + n + ": total " + all.Sum(x => x.cpu).ToString("0.00") + "% =" + string.Concat(all.GroupBy(x => x.kind).Select(g => " " + g.Key + " " + string.Join("+", g.OrderByDescending(x => x.cpu).Where(x => x.cpu > .005).Select(x => x.cpu.ToString("0.00"))))) + " | gc " + (GC.CollectionCount(0) - gc) + ", asleep " + Tabs.Count(t => t.Asleep) + "/" + Tabs.Count);
+            }
+            const string count = "(()=>{window.n=0;if(!window.on){window.on=1;requestAnimationFrame(function f(){n++;requestAnimationFrame(f)})}})()";
+            await Run("start page, first seconds"); await Task.Delay(35000); await Run("start page, a minute later");
+            Navigate("https://en.wikipedia.org/wiki/Formula_One"); await Task.Delay(8000); await Run("one Wikipedia tab"); await Run("one Wikipedia tab, later");
+            foreach (var u in new[] { "https://www.youtube.com/", "https://www.bbc.com/", "https://github.com/dotnet/wpf", "https://www.reddit.com/", "https://www.cnn.com/" }) { Open(u, true, null); await Task.Delay(6000); }
+            Show(Tabs[0]); await Task.Delay(2000); await Run("5 tabs behind, first 30s"); await Run("5 tabs behind, next 30s"); await Run("5 tabs behind, later");
+            var np = Process.Start("notepad"); await Task.Delay(1500); keybd_event(18, 0, 0, IntPtr.Zero); Front(np.MainWindowHandle); keybd_event(18, 0, 2, IntPtr.Zero); await Task.Delay(1500); say("Z cpu in front " + IsActive); await Run("another program in front"); try { np.Kill(); } catch { } Activate();
+            await Current.Core.ExecuteScriptAsync(count); await Task.Delay(1000); WindowState = WindowState.Minimized; await Task.Delay(1500); await Current.Core.ExecuteScriptAsync("n=0"); await Run("page that animates, minimized"); say("Z cpu frames drawn while minimized " + await Current.Core.ExecuteScriptAsync("n+' '+document.visibilityState")); WindowState = WindowState.Normal; Activate();
+            Navigate("https://example.com/"); await Task.Delay(4000); await Current.Core.ExecuteScriptAsync("(()=>{const c=document.createElement('canvas');c.width=1280;c.height=720;const g=c.getContext('2d');let n=0;const draw=setInterval(()=>{n++;for(let i=0;i<60;i++){g.fillStyle='hsl('+(n*3+i*6)+' 80% 50%)';g.fillRect((i*137+n*5)%1280,(i*71+n*3)%720,160,90)}},33);const r=new MediaRecorder(c.captureStream(30),{mimeType:'video/webm;codecs=vp8'});const b=[];r.ondataavailable=e=>b.push(e.data);r.onstop=()=>{clearInterval(draw);const v=document.createElement('video');v.muted=v.loop=v.autoplay=true;v.style.width='900px';document.body.prepend(v);v.src=URL.createObjectURL(new Blob(b));v.play()};r.start();setTimeout(()=>r.stop(),12000)})()"); await Task.Delay(17000);
+            await Run("video playing, tabs behind"); say("Z video " + await Current.Core.ExecuteScriptAsync("(()=>{const q=document.querySelector('video').getVideoPlaybackQuality();return q.totalVideoFrames+' frames, dropped '+q.droppedVideoFrames})()"));
+            WindowState = WindowState.Minimized; await Task.Delay(1000); await Run("silent video, minimized"); WindowState = WindowState.Normal; say("Z ok   done");
+        }
+        [DllImport("user32.dll", EntryPoint = "SetForegroundWindow")] static extern bool Front(IntPtr h);
+
         async Task Weigh(Action<string> say, string to)
         {
             Activate(); await Task.Delay(1500); long Commit() { long n = Process.GetCurrentProcess().PrivateMemorySize64; foreach (var p in Engine.Env.GetProcessInfos()) try { n += Process.GetProcessById(p.ProcessId).PrivateMemorySize64; } catch { } return n >> 20; }
