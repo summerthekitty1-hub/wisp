@@ -93,6 +93,7 @@ namespace Wisp
                     case "open": win.Open(S("url"), true, t); break;
                     case "default": System.Diagnostics.Process.Start("ms-settings:defaultapps"); break;
                     case "folder": { var d = new System.Windows.Forms.FolderBrowserDialog { Description = "Where should Diglett save files?" }; if (d.ShowDialog() == System.Windows.Forms.DialogResult.OK) Store.Set("folder", d.SelectedPath); break; }
+                    case "wallpaper": StartPage.Choose(win); break;
                     case "import": Import(); break;
                     case "script-on": { var s = Scripts.All.FirstOrDefault(a => a.id == S("id")); if (s != null) await Scripts.Turn(s, (bool)m["v"]); break; }
                     case "script-code": { var s = Scripts.All.FirstOrDefault(a => a.id == S("id")); if (s != null) t.Core?.PostWebMessageAsJson(Store.Json.Serialize(new { edit = new { s.id, code = s.Code } })); break; }

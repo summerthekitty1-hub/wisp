@@ -36,11 +36,11 @@ namespace Wisp
         readonly Border topRow = new Border(), toolRow = new Border(), markRow = new Border(), sideCol = new Border();
         readonly TabStrip strip = new TabStrip();
         readonly StackPanel sideTabs = new StackPanel();
-        readonly TextBox address = new TextBox { FontSize = 14 };
-        readonly TextBlock hint = Look.Text("Search or type an address", 14, "Muted");
-        readonly Button back, forward, reload, home, star, key, stream, menu, download, puzzle, addExt, min, max, shut;
+        readonly TextBox address = new TextBox { FontSize = 13.5 };
+        readonly TextBlock hint = Look.Text("", 13.5, "Muted");
+        readonly Button back, forward, reload, home, star, key, stream, menu, download, puzzle, addExt, min, max, shut, chip, sheets;
         readonly StackPanel left = new StackPanel { Orientation = Orientation.Horizontal }, right = new StackPanel { Orientation = Orientation.Horizontal }, pins = new StackPanel { Orientation = Orientation.Horizontal }, captions = new StackPanel { Orientation = Orientation.Horizontal };
-        readonly Border addressBox = new Border { CornerRadius = new CornerRadius(10), Height = 36 };
+        readonly Border addressBox = new Border { CornerRadius = new CornerRadius(16), Height = 32, BorderThickness = new Thickness(1) };
         readonly DispatcherTimer sleeper = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
         readonly string[] startLinks;
         readonly List<Popup> cards = new List<Popup>();
@@ -63,31 +63,33 @@ namespace Wisp
             if (spot != null && spot.w > 300 && spot.x + 100 < SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth && spot.x + spot.w > SystemParameters.VirtualScreenLeft + 100 && spot.y >= SystemParameters.VirtualScreenTop - 10 && spot.y + 60 < SystemParameters.VirtualScreenTop + SystemParameters.VirtualScreenHeight)
             { WindowStartupLocation = WindowStartupLocation.Manual; Left = spot.x; Top = spot.y; Width = spot.w; Height = spot.h; if (spot.max) WindowState = WindowState.Maximized; }
 
-            back = Look.Button(Look.Icon(I.Back), "Back (Alt+Left)", () => Current?.Core?.GoBack());
-            forward = Look.Button(Look.Icon(I.Forward), "Forward (Alt+Right)", () => Current?.Core?.GoForward());
-            reload = Look.Button(Look.Icon(I.Reload), "Reload (Ctrl+R)", Reload);
-            home = Look.Button(Look.Icon(I.Home), "Start page", () => Current?.Go(Pages.Start));
-            star = Look.Button(Look.Icon(I.Star, 16), "Bookmark this page (Ctrl+D)", Star, 30, 30);
-            key = Look.Button(Look.Icon(I.Key, 17), "Fill in a saved login", LoginCard, 30, 30); key.Visibility = Visibility.Collapsed;
-            stream = Look.Button(Look.Icon("M3 4h12v9H3zM7.6 6.4v4.2l3.6-2.1z", 17), "Play just the stream", JustStream, 30, 30); stream.Visibility = Visibility.Collapsed;
-            puzzle = Look.Button(Look.Icon(I.Puzzle), "Extensions", ExtensionsCard);
-            download = Look.Button(Look.Icon(I.Down), "Downloads (Ctrl+J)", () => OpenOwn("downloads")); download.Visibility = Visibility.Collapsed;
-            menu = Look.Button(Look.Icon(I.Menu), "Menu", MenuCard);
-            addExt = Look.Button(Look.Text("Add to Diglett", 14, "OnAccent"), "Add this extension to Diglett", async () => await AddExtension(Extensions.StoreId(Current?.Url), null), double.NaN, 34); addExt.Padding = new Thickness(12, 0, 12, 0); addExt.Margin = new Thickness(6, 0, 6, 0); addExt.SetResourceReference(BackgroundProperty, "Accent"); addExt.Visibility = Visibility.Collapsed;
-            min = Look.Button(Look.Icon(I.Min, 10, null, 11), "Minimize", () => WindowState = WindowState.Minimized, 46, 36, "Caption");
-            max = Look.Button(Look.Icon(I.Max, 10, null, 11), "Maximize", () => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized, 46, 36, "Caption");
-            shut = Look.Button(Look.Icon(I.X, 10, null, 11), "Close", Close, 46, 36, "Caption"); shut.Tag = "close";
+            back = Tool(I.Back, "Back (Alt+Left)", () => Current?.Core?.GoBack());
+            forward = Tool(I.Forward, "Forward (Alt+Right)", () => Current?.Core?.GoForward());
+            reload = Tool(I.Reload, "Reload (Ctrl+R)", Reload);
+            home = Tool(I.Home, "Start page", () => Current?.Go(Pages.Start));
+            star = Look.Button(Look.Icon(I.Star, 16), "Bookmark this page (Ctrl+D)", Star, 30, 30, "Round");
+            key = Look.Button(Look.Icon(I.Key, 17), "Fill in a saved login", LoginCard, 30, 30, "Round"); key.Visibility = Visibility.Collapsed;
+            stream = Look.Button(Look.Icon("M3 4h12v9H3zM7.6 6.4v4.2l3.6-2.1z", 17), "Play just the stream", JustStream, 30, 30, "Round"); stream.Visibility = Visibility.Collapsed;
+            puzzle = Tool(I.Puzzle, "Extensions", ExtensionsCard);
+            download = Tool(I.Down, "Downloads (Ctrl+J)", () => OpenOwn("downloads")); download.Visibility = Visibility.Collapsed;
+            menu = Tool(I.Menu, "Menu", MenuCard);
+            sheets = Tool(I.Sheets, "All tabs", TabsCard); chip = Look.Button(null, "Choose where to search", ChipCard, double.NaN, 32, "Round"); chip.VerticalAlignment = VerticalAlignment.Center;
+            addExt = Look.Button(Look.Text("Add to Diglett", 13, "OnAccent"), "Add this extension to Diglett", async () => await AddExtension(Extensions.StoreId(Current?.Url), null), double.NaN, 28); addExt.Padding = new Thickness(12, 0, 12, 0); addExt.Margin = new Thickness(6, 0, 6, 0); addExt.SetResourceReference(BackgroundProperty, "Accent"); addExt.Visibility = Visibility.Collapsed;
+            min = Look.Button(Look.Icon(I.Min, 10, null, 11), "Minimize", () => WindowState = WindowState.Minimized, 46, 44, "Caption");
+            max = Look.Button(Look.Icon(I.Max, 10, null, 11), "Maximize", () => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized, 46, 44, "Caption");
+            shut = Look.Button(Look.Icon(I.X, 10, null, 11), "Close", Close, 46, 44, "Caption"); shut.Tag = "close";
+            sheets.Focusable = false; captions.Children.Add(sheets);
             foreach (var b in new[] { min, max, shut }) { b.Focusable = false; captions.Children.Add(b); }
             foreach (var b in new[] { back, forward, reload, home }) left.Children.Add(b);
-            foreach (var b in new UIElement[] { addExt, pins, puzzle, download, menu }) right.Children.Add(b);
+            foreach (var b in new UIElement[] { addExt, download, puzzle, pins, menu }) right.Children.Add(b);
             left.VerticalAlignment = right.VerticalAlignment = pins.VerticalAlignment = VerticalAlignment.Center; captions.VerticalAlignment = VerticalAlignment.Top;
 
-            address.SetResourceReference(StyleProperty, "Plain"); AutomationProperties.SetName(address, "Search or type an address");
-            hint.IsHitTestVisible = false; hint.Margin = new Thickness(3, 0, 0, 0);
+            address.SetResourceReference(StyleProperty, "Plain"); AutomationProperties.SetName(address, "Search or enter address");
+            hint.IsHitTestVisible = false; hint.Margin = new Thickness(2, 0, 0, 0);
             address.TextChanged += (s, e) => { hint.Visibility = address.Text == "" ? Visibility.Visible : Visibility.Collapsed; if (typing) { var k = Match(); Suggest(k); if (address.Text != "") Warm(); if (k != null) Finish(k); if (address.Text.Trim().Length > 2 && address.Text.IndexOf('.') < 0 && address.Text.IndexOf(':') < 0) Current?.Greet(Finder[0]); } };
             address.PreviewMouseLeftButtonDown += (s, e) => { if (!address.IsKeyboardFocusWithin) { address.Focus(); e.Handled = true; } };
-            address.GotKeyboardFocus += (s, e) => { CloseCards(); if (Current != null) address.Text = Shown(Current.Url, true); address.SelectAll(); typing = true; was = ""; };
-            address.LostKeyboardFocus += (s, e) => { typing = false; HideTips(); ShowAddress(); };
+            address.GotKeyboardFocus += (s, e) => { CloseCards(); addressBox.SetResourceReference(Border.BorderBrushProperty, "Accent"); if (Current != null) address.Text = Shown(Current.Url, true); address.SelectAll(); typing = true; was = ""; };
+            address.LostKeyboardFocus += (s, e) => { addressBox.SetResourceReference(Border.BorderBrushProperty, "FieldLine"); typing = false; HideTips(); ShowAddress(); };
             address.PreviewKeyDown += AddressKey;
 
             for (var i = 0; i < 4; i++) root.RowDefinitions.Add(new RowDefinition { Height = i == 3 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
@@ -95,16 +97,20 @@ namespace Wisp
             foreach (var e in new UIElement[] { topRow, toolRow, markRow, content }) root.Children.Add(e);
             content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); content.ColumnDefinitions.Add(new ColumnDefinition());
             Grid.SetColumn(Views, 1); Views.Res(Panel.BackgroundProperty, "Page"); content.Children.Add(sideCol); content.Children.Add(Views); Grid.SetColumn(startPage, 1); content.Children.Add(startPage); startPage.Go += q => Navigate(q); markRow.SizeChanged += (s, e) => { if (e.WidthChanged) FitBar(); }; startPage.Typing += () => { Warm(); if (startPage.Typed.Trim().Length > 2 && startPage.Typed.IndexOf('.') < 0) Current?.Greet(Finder[0]); }; startPage.Near += u => { Warm(); Current?.Guess(u); };
-            toolRow.Res(Border.BackgroundProperty, "Page"); markRow.Res(Border.BackgroundProperty, "Page"); topRow.Background = Brushes.Transparent;
+            toolRow.Res(Border.BackgroundProperty, "Tool").Res(Border.BorderBrushProperty, "Edge"); markRow.Res(Border.BackgroundProperty, "Tool").Res(Border.BorderBrushProperty, "Edge"); markRow.BorderThickness = new Thickness(0, 0, 0, 1); topRow.Background = Brushes.Transparent; topRow.Res(Border.BorderBrushProperty, "Edge"); addressBox.Res(Border.BorderBrushProperty, "FieldLine"); sideCol.Res(Border.BackgroundProperty, "Tool");
             Content = root;
 
             Chrome(); Arrange(); ExtensionButtons();
             Store.Changed += SettingChanged; Extensions.Changed += Changed;
             SystemEvents.UserPreferenceChanged += Theme;
             sleeper.Tick += async (s, e) => await SleepOld(); sleeper.Start();
-            sleeper.Tick += (s, e) => RestCaret(); StateChanged += (s, e) => { Current?.Seen(); Maximized(); }; SizeChanged += (s, e) => Edges(); PreviewKeyDown += Keys; ComponentDispatcher.ThreadPreprocessMessage += RawKeys; Loaded += async (s, e) => await Begin(); Closing += Leaving;
+            sleeper.Tick += (s, e) => RestCaret(); StateChanged += (s, e) => { Current?.Seen(); Maximized(); }; SizeChanged += (s, e) => { Edges(); if (e.WidthChanged) FitAddress(); }; PreviewKeyDown += Keys; ComponentDispatcher.ThreadPreprocessMessage += RawKeys; Loaded += async (s, e) => await Begin(); Closing += Leaving;
             Deactivated += (s, e) => { away = DateTime.UtcNow; CloseCards(); Play.Balance(); }; Activated += (s, e) => { Me = this; WarmSoon(); Play.Balance(); };
         }
+
+        static Button Tool(string icon, string name, Action click) => Look.Button(Look.Icon(icon, 17), name, click, 36, 36, "Round");
+        // The address bar keeps some room on both sides that grows with the window
+        void FitAddress() { if (Bar) return; var m = Side ? 8 : Math.Max(6, Math.Min(118, ActualWidth * .092 - 118)); addressBox.Margin = new Thickness(m, 0, m, 0); }
 
         void Theme(object s, UserPreferenceChangedEventArgs e) { if (e.Category == UserPreferenceCategory.General) Dispatcher.BeginInvoke(new Action(() => { if (Store.Str("theme") == "Match Windows") SettingChanged("theme"); })); }
 
@@ -112,7 +118,7 @@ namespace Wisp
         {
             // A little glass stays, otherwise a maximized window gets cut off where the taskbar starts
             if (full) { WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = 0, CornerRadius = new CornerRadius(0), GlassFrameThickness = new Thickness(0, 0, 0, 1), NonClientFrameEdges = NonClientFrameEdges.None, ResizeBorderThickness = new Thickness(0), UseAeroCaptionButtons = false }); return; }
-            WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = Store.Str("size") == "Compact" ? 42 : 50, CornerRadius = new CornerRadius(0), GlassFrameThickness = new Thickness(0, 0, 0, 1), NonClientFrameEdges = NonClientFrameEdges.Left | NonClientFrameEdges.Right | NonClientFrameEdges.Bottom, ResizeBorderThickness = new Thickness(6), UseAeroCaptionButtons = false });
+            WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = Store.Str("size") == "Compact" ? 36 : 44, CornerRadius = new CornerRadius(0), GlassFrameThickness = new Thickness(0, 0, 0, 1), NonClientFrameEdges = NonClientFrameEdges.Left | NonClientFrameEdges.Right | NonClientFrameEdges.Bottom, ResizeBorderThickness = new Thickness(6), UseAeroCaptionButtons = false });
         }
 
         protected override void OnSourceInitialized(EventArgs e) { base.OnSourceInitialized(e); HwndSource.FromHwnd(new WindowInteropHelper(this).Handle).AddHook(Sized); Frame(); Maximized(); }
@@ -122,7 +128,7 @@ namespace Wisp
         {
             var h = new WindowInteropHelper(this).Handle; if (h == IntPtr.Zero) return;
             var dark = Look.Dark ? 1 : 0; Native.DwmSetWindowAttribute(h, 20, ref dark, 4);
-            var c = full ? -2 : Look.Dark ? 0x342D29 : 0xCFC7C2; Native.DwmSetWindowAttribute(h, 34, ref c, 4);
+            var c = full ? -2 : Look.Dark ? 0x46403F : 0xCEC4C4; Native.DwmSetWindowAttribute(h, 34, ref c, 4);
         }
         int edging;
         async void Edges()
@@ -306,20 +312,20 @@ namespace Wisp
         void DrawNow()
         {
             // Only tabs that changed are drawn again
-            var list = new List<UIElement>(); foreach (var gone in drawn.Keys.Where(k => !Tabs.Contains(k)).ToList()) drawn.Remove(gone);
+            var roomy = Side || strip.ActualWidth <= 0 || strip.ActualWidth / Math.Max(1, Tabs.Count) > 96; var list = new List<UIElement>(); foreach (var gone in drawn.Keys.Where(k => !Tabs.Contains(k)).ToList()) drawn.Remove(gone);
             foreach (var t in Tabs)
             {
                 FrameworkElement e; var on = t == Current;
                 if (on && Bar) { drawn.Remove(t); e = barTab ?? (barTab = BarTab()); }
                 else
                 {
-                    var key = string.Join("|", on, Side, Store.Str("size"), t.Title, t.Internal ? t.Url : t.Host, t.Icon?.GetHashCode(), t.Loading, t.Asleep, t.Playing, t.Muted);
-                    if (!drawn.TryGetValue(t, out var was) || was.Key != key) drawn[t] = was = new KeyValuePair<string, FrameworkElement>(key, TabItem(t));
+                    var key = string.Join("|", on, roomy, Side, Store.Str("size"), t.Title, t.Internal ? t.Url : t.Host, t.Icon?.GetHashCode(), t.Loading, t.Asleep, t.Playing, t.Muted);
+                    if (!drawn.TryGetValue(t, out var was) || was.Key != key) drawn[t] = was = new KeyValuePair<string, FrameworkElement>(key, TabItem(t, roomy));
                     e = was.Value;
                 }
                 list.Add(e); if (on) strip.Current = e;
             }
-            if (plus == null) { plus = Look.Button(Side ? SideNew() : (object)Look.Icon(I.Plus), "New tab (Ctrl+T)", () => Open(Pages.Start, true, null), Side ? double.NaN : 36, Side ? 40 : 36); if (Side) { plus.HorizontalContentAlignment = HorizontalAlignment.Left; plus.Padding = new Thickness(10, 0, 0, 0); } }
+            if (plus == null) { plus = Look.Button(Side ? SideNew() : (object)Look.Icon(I.Plus), "New tab (Ctrl+T)", () => Open(Pages.Start, true, null), Side ? double.NaN : 36, Side ? 34 : 36, Side ? "Flat" : "Round"); if (Side) { plus.HorizontalContentAlignment = HorizontalAlignment.Left; plus.Padding = new Thickness(10, 0, 0, 0); } }
             list.Add(plus); var row = Side ? (Panel)sideTabs : strip;
             for (var i = row.Children.Count - 1; i >= 0; i--) if (!list.Contains(row.Children[i])) row.Children.RemoveAt(i);
             for (var i = 0; i < list.Count; i++)
@@ -333,32 +339,33 @@ namespace Wisp
         FrameworkElement Face(Tab t)
         {
             if (t.Icon != null) return new Image { Source = t.Icon, Width = 16, Height = 16 };
+            if (t.OnStart) return new Image { Source = Icon, Width = 16, Height = 16 };
             var own = t.Internal; var name = own ? (t.Url.StartsWith(Pages.Start) ? "+" : t.Title) : t.Host ?? t.Title; name = Regex.Replace(name ?? "", "^www\\.", "");
-            var l = Look.Text(name == "" ? "?" : name.Substring(0, 1).ToUpperInvariant(), 11, "Ink", FontWeights.SemiBold); l.Foreground = Brushes.White; l.HorizontalAlignment = HorizontalAlignment.Center;
+            var l = Look.Text(name == "" ? "?" : name.Substring(0, 1).ToUpperInvariant(), 10, "Ink", FontWeights.SemiBold); l.Foreground = Brushes.White; l.HorizontalAlignment = HorizontalAlignment.Center;
             var colors = new[] { "#A3385F", "#B24A2C", "#2F6BB0", "#6A4FB3", "#1F7A5A" };
-            return new Border { Width = 18, Height = 18, CornerRadius = new CornerRadius(5), Background = new SolidColorBrush(Look.Hex(own ? "#5F737D" : colors[name.Sum(c => c) % 5])), Child = l };
+            return new Border { Width = 16, Height = 16, CornerRadius = new CornerRadius(4), Background = new SolidColorBrush(Look.Hex(own ? "#5F737D" : colors[name.Sum(c => c) % 5])), Child = l };
         }
 
-        FrameworkElement TabItem(Tab t)
+        FrameworkElement TabItem(Tab t, bool roomy)
         {
-            var on = t == Current; var g = new DockPanel { Margin = new Thickness(12, 0, 6, 0), LastChildFill = true };
-            var face = Face(t); face.Margin = new Thickness(0, 0, 10, 0); face.Opacity = t.Loading ? .45 : 1; g.Children.Add(face);
-            var x = Look.Button(Look.Icon(I.Close, 11, null, 12), "Close tab (Ctrl+W)", () => Close(t), 24, 24); DockPanel.SetDock(x, Dock.Right); g.Children.Add(x);
-            x.Visibility = on ? Visibility.Visible : Visibility.Collapsed; x.Focusable = false;
-            if (t.Playing || t.Muted) { var s = Look.Button(Look.Icon(t.Muted ? I.Mute : I.Sound, 15), t.Muted ? "Unmute tab" : "Mute tab", () => Mute(t), 24, 24); s.Focusable = false; DockPanel.SetDock(s, Dock.Right); g.Children.Add(s); }
-            g.Children.Add(Look.Text(t.Internal && t.Url.StartsWith(Pages.Start) ? "New tab" : t.Title));
-            var b = new Border { Height = Side ? 40 : Store.Str("size") == "Compact" ? 32 : 38, CornerRadius = new CornerRadius(10), Child = g, Opacity = t.Asleep ? .7 : 1, ToolTip = t.Asleep ? t.Title + "\nAsleep to save memory" : t.Title, Margin = new Thickness(0, 0, 0, Side ? 4 : 0) };
-            if (on) b.SetResourceReference(Border.BackgroundProperty, "Page"); else b.Background = Brushes.Transparent;
+            var on = t == Current; var g = new DockPanel { Margin = new Thickness(6, 0, 2, 0), LastChildFill = true };
+            var face = Face(t); face.Margin = new Thickness(0, 0, 6, 0); face.Opacity = t.Loading ? .45 : 1; g.Children.Add(face);
+            var x = Look.Button(Look.Icon(I.Close, 11, null, 12), "Close tab (Ctrl+W)", () => Close(t), 24, 24, "Round"); DockPanel.SetDock(x, Dock.Right); g.Children.Add(x);
+            x.Visibility = on || roomy ? Visibility.Visible : Visibility.Collapsed; x.Focusable = false;
+            if (t.Playing || t.Muted) { var s = Look.Button(Look.Icon(t.Muted ? I.Mute : I.Sound, 15), t.Muted ? "Unmute tab" : "Mute tab", () => Mute(t), 24, 24, "Round"); s.Focusable = false; DockPanel.SetDock(s, Dock.Right); g.Children.Add(s); }
+            g.Children.Add(Look.Text(t.Internal && t.Url.StartsWith(Pages.Start) ? "New Tab" : t.Title, 12));
+            var b = new Border { Height = Side ? 32 : Store.Str("size") == "Compact" ? 27 : 31, CornerRadius = new CornerRadius(15.5), BorderThickness = new Thickness(1), BorderBrush = Brushes.Transparent, Child = g, Opacity = t.Asleep ? .7 : 1, ToolTip = t.Asleep ? t.Title + "\nAsleep to save memory" : t.Title, Margin = new Thickness(0, 0, 0, Side ? 4 : 0) };
+            if (on) b.Res(Border.BackgroundProperty, "TabOn").Res(Border.BorderBrushProperty, "TabLine"); else b.Background = Brushes.Transparent;
             DispatcherTimer peek = null; b.MouseLeave += (s, e) => peek?.Stop();
             if (t.Asleep) b.MouseEnter += (s, e) => { peek = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) }; peek.Tick += (o, a) => { peek.Stop(); t.Peek(); }; peek.Start(); };
             b.MouseEnter += (s, e) => { x.Visibility = Visibility.Visible; if (!on) b.SetResourceReference(Border.BackgroundProperty, "Hover"); };
-            b.MouseLeave += (s, e) => { if (!on) x.Visibility = Visibility.Collapsed; if (!on) b.Background = Brushes.Transparent; };
+            b.MouseLeave += (s, e) => { if (!on && !roomy) x.Visibility = Visibility.Collapsed; if (!on) b.Background = Brushes.Transparent; };
             AutomationProperties.SetName(b, t.Title); Handle(b, t); return b;
         }
 
         FrameworkElement BarTab()
         {
-            var g = new DockPanel(); var b = new Border { Height = Store.Str("size") == "Compact" ? 34 : 38, Child = g };
+            var g = new DockPanel(); var b = new Border { Height = 32, Child = g };
             if (addressBox.Parent is Panel p) p.Children.Remove(addressBox);
             addressBox.Margin = new Thickness(0); addressBox.MaxWidth = double.PositiveInfinity; g.Children.Add(addressBox); WindowChrome.SetIsHitTestVisibleInChrome(b, true);
             b.MouseDown += (s, e) => { if (e.ChangedButton == MouseButton.Middle) { e.Handled = true; Close(Current); } };
@@ -398,33 +405,33 @@ namespace Wisp
         // ---------- layout ----------
         void Arrange()
         {
-            var small = Store.Str("size") == "Compact"; double h1 = small ? 42 : 50, h2 = small ? 42 : 48;
-            foreach (var e in new FrameworkElement[] { left, right, captions, addressBox, strip, sideTabs, star, key, stream, address, hint }) Free(e);
+            var small = Store.Str("size") == "Compact"; double h1 = small ? 36 : 44, h2 = small ? 34 : 40;
+            foreach (var e in new FrameworkElement[] { left, right, captions, addressBox, strip, sideTabs, star, key, stream, address, hint, chip }) Free(e); foreach (var b in new[] { min, max, shut, sheets }) b.Height = Math.Min(h1, b == sheets ? 36 : 44);
             strip.Children.Clear(); sideTabs.Children.Clear(); drawn.Clear(); barTab = null; plus = null;
-            var box = new DockPanel { Margin = new Thickness(12, 0, 3, 0) }; DockPanel.SetDock(star, Dock.Right); DockPanel.SetDock(key, Dock.Right); DockPanel.SetDock(stream, Dock.Right); box.Children.Add(star); box.Children.Add(key); box.Children.Add(stream); var mid = new Grid(); mid.Children.Add(hint); mid.Children.Add(address); box.Children.Add(mid); addressBox.Child = box;
-            addressBox.Height = small ? 32 : Bar ? 38 : 36; addressBox.SetResourceReference(Border.BackgroundProperty, Bar || Side ? "Field" : "Soft"); WindowChrome.SetIsHitTestVisibleInChrome(addressBox, true);
+            var box = new DockPanel { Margin = new Thickness(0, 0, 2, 0) }; DockPanel.SetDock(star, Dock.Right); DockPanel.SetDock(key, Dock.Right); DockPanel.SetDock(stream, Dock.Right); DockPanel.SetDock(chip, Dock.Left); box.Children.Add(chip); box.Children.Add(star); box.Children.Add(key); box.Children.Add(stream); var mid = new Grid(); mid.Children.Add(hint); mid.Margin = new Thickness(4, 0, 0, 1); mid.Children.Add(address); box.Children.Add(mid); addressBox.Child = box;
+            addressBox.Height = small ? 28 : 32; addressBox.SetResourceReference(Border.BackgroundProperty, "Field"); addressBox.MaxWidth = double.PositiveInfinity; WindowChrome.SetIsHitTestVisibleInChrome(addressBox, true);
             var top = new DockPanel { Height = h1, LastChildFill = true }; DockPanel.SetDock(captions, Dock.Right); top.Children.Add(captions);
             if (Store.Private) { var p = Look.Text("Private", 13, "Accent", FontWeights.SemiBold); p.Margin = new Thickness(16, 0, 8, 0); DockPanel.SetDock(p, Dock.Left); top.Children.Add(p); }
-            strip.Margin = new Thickness(8, 0, 40, 0); toolRow.CornerRadius = new CornerRadius(12, 12, 0, 0);
+            strip.Margin = new Thickness(3, 0, 40, 0);
             if (Bar || Side)
             {
-                left.Margin = new Thickness(8, 0, 4, 0); right.Margin = new Thickness(4, 0, 4, 0); DockPanel.SetDock(left, Dock.Left); DockPanel.SetDock(right, Dock.Right); top.Children.Add(left); top.Children.Add(right);
+                left.Margin = new Thickness(2, 0, 4, 0); right.Margin = new Thickness(4, 0, 4, 0); DockPanel.SetDock(left, Dock.Left); DockPanel.SetDock(right, Dock.Right); top.Children.Add(left); top.Children.Add(right);
                 if (Bar) { strip.Margin = new Thickness(0, 0, 8, 0); top.Children.Add(strip); }
-                else { addressBox.MaxWidth = 720; addressBox.Margin = new Thickness(12, 0, 12, 0); top.Children.Add(addressBox); }
+                else { top.Children.Add(addressBox); }
                 toolRow.Visibility = Visibility.Collapsed;
             }
             else
             {
-                top.Children.Add(strip); var bar = new DockPanel { Height = h2, Margin = new Thickness(8, 0, 8, 0) };
+                top.Children.Add(strip); var bar = new DockPanel { Height = h2, Margin = new Thickness(2, 0, 1, 0) };
                 left.Margin = right.Margin = new Thickness(0); DockPanel.SetDock(left, Dock.Left); DockPanel.SetDock(right, Dock.Right); bar.Children.Add(left); bar.Children.Add(right);
-                addressBox.MaxWidth = 860; addressBox.Margin = new Thickness(12, 0, 12, 0); bar.Children.Add(addressBox); toolRow.Child = bar; toolRow.Visibility = Visibility.Visible;
+                bar.Children.Add(addressBox); toolRow.Child = bar; toolRow.Visibility = Visibility.Visible;
             }
             topRow.Child = top;
             sideCol.Visibility = Side ? Visibility.Visible : Visibility.Collapsed;
             if (Side) { sideCol.Width = 220; sideCol.Padding = new Thickness(8, 2, 8, 8); sideCol.Child = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Content = sideTabs }; }
             home.Visibility = Store.On("homeBtn") ? Visibility.Visible : Visibility.Collapsed;
             if (full) topRow.Visibility = toolRow.Visibility = sideCol.Visibility = Visibility.Collapsed;
-            MarksBar(); Draw(); Update();
+            FitAddress(); MarksBar(); Draw(); Update();
         }
         static void Free(FrameworkElement e)
         {
@@ -448,10 +455,11 @@ namespace Wisp
         {
             var t = Current; var c = t?.Core;
             try { back.IsEnabled = c?.CanGoBack == true; forward.IsEnabled = c?.CanGoForward == true; } catch { }
-            var icon = t?.Loading == true ? I.Stop : I.Reload; if (!Equals(reload.Tag, icon)) { reload.Tag = icon; reload.Content = Look.Icon(icon); }
+            var icon = t?.Loading == true ? I.Stop : I.Reload; if (!Equals(reload.Tag, icon)) { reload.Tag = icon; reload.Content = Look.Icon(icon, 17); }
             if (!address.IsKeyboardFocusWithin) ShowAddress();
             key.Visibility = t != null && !t.Internal && Passwords.For(t.Url).Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             stream.Visibility = OtherStream(t?.Url) != null ? Visibility.Visible : Visibility.Collapsed; stream.ToolTip = t?.Host == "player.twitch.tv" ? "Back to the whole page" : "Play just the stream (much less memory, no chat)";
+            Chip(t);
             startPage.Visibility = t != null && t.OnStart ? Visibility.Visible : Visibility.Collapsed;
             var marked = t != null && Store.IsMarked(t.Url); star.Visibility = t == null || t.Internal ? Visibility.Collapsed : Visibility.Visible;
             star.SetResourceReference(ForegroundProperty, marked ? "Accent" : "Muted"); if (((Viewbox)star.Content).Child is Canvas cv && cv.Children[0] is System.Windows.Shapes.Path sp) { if (marked) sp.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "Accent"); else sp.Fill = null; }
@@ -586,14 +594,14 @@ namespace Wisp
             tipList.Children.Clear(); tipUrls = rows.Select(r => r[2]).ToList();
             foreach (var r in rows)
             {
-                var g = new DockPanel(); var n = Look.Text(r[1], 13, "Muted"); n.MaxWidth = 260; n.Margin = new Thickness(16, 0, 0, 0); DockPanel.SetDock(n, Dock.Right); g.Children.Add(n); g.Children.Add(Look.Text(r[0]));
-                var b = new Border { Height = 38, CornerRadius = new CornerRadius(9), Padding = new Thickness(12, 0, 12, 0), Child = g, Background = Brushes.Transparent }; var go = r[2];
+                var g = new DockPanel(); var n = Look.Text(r[1], 13, "Muted"); n.MaxWidth = 300; n.Margin = new Thickness(16, 0, 0, 0); DockPanel.SetDock(n, Dock.Right); g.Children.Add(n); g.Children.Add(Look.Text(r[0]));
+                var b = new Border { Height = 34, CornerRadius = new CornerRadius(5), Padding = new Thickness(10, 0, 10, 0), Child = g, Background = Brushes.Transparent }; var go = r[2];
                 b.MouseEnter += async (s, e) => { b.SetResourceReference(Border.BackgroundProperty, "Hover"); await Task.Delay(80); if (b.IsMouseOver && tips.IsOpen) Current?.Guess(go); }; b.MouseLeave += (s, e) => b.Background = Brushes.Transparent;
                 b.PreviewMouseDown += (s, e) => { e.Handled = true; Navigate(go, e.ChangedButton == MouseButton.Middle); }; tipList.Children.Add(b);
             }
             if (tips == null) { tips = Look.Card(addressBox, tipList, 500, false); tips.StaysOpen = true; tips.PopupAnimation = PopupAnimation.None; }
             ((Border)tips.Child).Width = Math.Max(360, addressBox.ActualWidth);
-            tips.CustomPopupPlacementCallback = (pop, tgt, off) => new[] { new CustomPopupPlacement(new Point((tgt.Width - pop.Width) / 2, tgt.Height), PopupPrimaryAxis.Horizontal) };
+            tips.CustomPopupPlacementCallback = (pop, tgt, off) => new[] { new CustomPopupPlacement(new Point((tgt.Width - pop.Width) / 2, tgt.Height + 3), PopupPrimaryAxis.Horizontal) };
             tips.IsOpen = true;
         }
         void HideTips() { asked++; if (tips != null) tips.IsOpen = false; }
@@ -630,6 +638,7 @@ namespace Wisp
                 else if (k == Key.L) a = FocusAddress;
                 else if (k == Key.D) a = Star;
                 else if (k == Key.H) a = () => OpenOwn("history"); else if (k == Key.J) a = () => OpenOwn("downloads"); else if (k == Key.O && sh) a = () => OpenOwn("bookmarks"); else if (k == Key.OemComma) a = () => OpenOwn("settings");
+                else if (k == Key.P && sh) a = NewPrivate; else if (k == Key.Q && sh) a = Quit;
                 else if (k == Key.N) a = sh ? NewPrivate : (Action)NewWindow;
                 else if (k == Key.B && sh) a = () => Store.Set("marks", !Store.On("marks"));
                 else if (k >= Key.D1 && k <= Key.D8) a = () => Show(Tabs.ElementAtOrDefault(k - Key.D1)); else if (k == Key.D9) a = () => Show(Tabs.Last());
@@ -653,31 +662,94 @@ namespace Wisp
 
         // ---------- cards ----------
         public void Refocus() { Update(); }
+        public void PopUp(FrameworkElement at, UIElement body, double width) { shutFor = null; Pop(at, body, width, true, true); }
+        public void Redo() { if (startPage.IsVisible) startPage.Fill(); }
         public void CloseCards() { foreach (var p in cards) p.IsOpen = false; cards.Clear(); }
         DateTime shutAt; object shutFor;
-        Popup Pop(FrameworkElement at, UIElement body, double width, bool right = true)
+        Popup Pop(FrameworkElement at, UIElement body, double width, bool right = true, bool up = false, double nudge = 0)
         {
             CloseCards(); if (shutFor == at && DateTime.UtcNow - shutAt < TimeSpan.FromMilliseconds(250)) { shutFor = null; return null; }
-            var p = Look.Card(at, body, width, right); p.Closed += (s, e) => { shutAt = DateTime.UtcNow; shutFor = at; }; cards.Add(p); p.IsOpen = true; return p;
+            var p = Look.Card(at, body, width, right, up, nudge); var b = at as Button; if (b?.Tag == null && b != null) b.Tag = "open"; p.Closed += (s, e) => { shutAt = DateTime.UtcNow; shutFor = at; if ("open".Equals(b?.Tag)) b.Tag = null; }; cards.Add(p); p.IsOpen = true; return p;
         }
         void Do(Action a) { CloseCards(); shutFor = null; a(); }
 
         void MenuCard()
         {
-            var s = new StackPanel();
-            if (Current != null && Scripts.Commands.TryGetValue(Current, out var cmds)) foreach (var c in cmds.Take(12).ToList()) s.Children.Add(Look.Row(c.Name, c.By.Name.Length > 22 ? c.By.Name.Substring(0, 21) + "\u2026" : c.By.Name, () => Do(c.Run)));
-            s.Children.Add(Look.Row("New window", "Ctrl+N", () => Do(NewWindow)));
-            s.Children.Add(Look.Row("New private window", "Ctrl+Shift+N", () => Do(NewPrivate)));
-            s.Children.Add(Look.Row("Bookmarks", "Ctrl+Shift+O", () => Do(() => OpenOwn("bookmarks"))));
-            s.Children.Add(Look.Row("History", "Ctrl+H", () => Do(() => OpenOwn("history"))));
-            s.Children.Add(Look.Row("Downloads", "Ctrl+J", () => Do(() => OpenOwn("downloads"))));
-            s.Children.Add(Look.Row("Extensions", "", () => Do(() => OpenOwn("extensions"))));
-            if (!Store.Private) s.Children.Add(Look.Row("Scripts", "", () => Do(() => OpenOwn("scripts"))));
-            s.Children.Add(Look.Row("Print", "Ctrl+P", () => Do(() => Current?.Core?.ShowPrintUI())));
-            s.Children.Add(Look.Row("Settings", "Ctrl+,", () => Do(() => OpenOwn("settings"))));
+            var s = new StackPanel(); var scroll = new ScrollViewer { Content = s, VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, MaxHeight = Math.Max(240, ActualHeight - 110), Focusable = false }; MainMenu(s); Pop(menu, scroll, 301, true, false, 3);
+        }
+        void MainMenu(StackPanel s)
+        {
+            void Add(string name, string keys, Action a) => s.Children.Add(Look.Row(name, keys, () => Do(a))); void More(string name, Action<StackPanel> fill) => s.Children.Add(Look.Deeper(name, () => { s.Children.Clear(); Back(s, name); fill(s); }));
+            s.Children.Clear(); var page = Current?.Core != null && !Current.OnStart;
+            if (Current != null && Scripts.Commands.TryGetValue(Current, out var cmds) && cmds.Count > 0) { foreach (var c in cmds.Take(8).ToList()) Add(c.Name, c.By.Name.Length > 20 ? c.By.Name.Substring(0, 19) + "\u2026" : c.By.Name, c.Run); s.Children.Add(Look.Rule()); }
+            Add("New tab", "Ctrl+T", () => Open(Pages.Start, true, null)); Add("New window", "Ctrl+N", NewWindow); Add("New private window", "Ctrl+Shift+P", NewPrivate); s.Children.Add(Look.Rule());
+            More("History", HistoryMenu); More("Bookmarks", MarksMenu); Add("Downloads", "Ctrl+J", () => OpenOwn("downloads")); Add("Passwords", "", () => OpenOwn("passwords")); Add("Extensions", "", () => OpenOwn("extensions")); s.Children.Add(Look.Rule());
+            var from = s.Children.Count; Add("Print\u2026", "Ctrl+P", () => Current?.Core?.ShowPrintUI()); Add("Save page as\u2026", "Ctrl+S", SavePage); Add("Find in page\u2026", "Ctrl+F", FindIt); for (var i = from; i < s.Children.Count; i++) s.Children[i].IsEnabled = page;
+            s.Children.Add(ZoomRow(page)); s.Children.Add(Look.Rule());
+            Add("Settings", "Ctrl+,", () => OpenOwn("settings")); More("More tools", ToolsMenu);
             if (Store.On("showMemory")) { var m = Look.Row("Memory in use", (Engine.Memory() / 1048576).ToString("N0", CultureInfo.CurrentCulture) + " MB", () => { }); m.IsHitTestVisible = false; s.Children.Add(m); }
-            s.Children.Add(Look.Choice(new[] { "Light", "Dark", "Match Windows" }, Store.Str("theme"), v => Do(() => Store.Set("theme", v))));
-            Pop(menu, s, 330);
+            s.Children.Add(Look.Rule()); Add("Exit", "Ctrl+Shift+Q", Quit);
+        }
+        void Back(StackPanel s, string name)
+        {
+            var g = new Grid(); var i = Look.Icon("M11 4.2 6.2 9 11 13.8", 15); i.HorizontalAlignment = HorizontalAlignment.Left; g.Children.Add(i); var t = Look.Text(name, Look.RowSize, "Ink", FontWeights.SemiBold); t.HorizontalAlignment = HorizontalAlignment.Center; g.Children.Add(t);
+            var b = Look.Button(g, null, () => MainMenu(s), double.NaN, 32); AutomationProperties.SetName(b, "Back to the menu"); b.HorizontalContentAlignment = HorizontalAlignment.Stretch; b.Padding = new Thickness(2, 0, 2, 0); s.Children.Add(b); s.Children.Add(Look.Rule());
+        }
+        Button Line(FrameworkElement face, string name, string tip, Action go)
+        {
+            var g = new DockPanel(); face.Margin = new Thickness(0, 0, 9, 0); g.Children.Add(face); g.Children.Add(Look.Text(name, Look.RowSize));
+            var b = Look.Button(g, tip, go, double.NaN, 32); b.HorizontalContentAlignment = HorizontalAlignment.Stretch; b.Padding = new Thickness(6, 0, 6, 0); AutomationProperties.SetName(b, name); return b;
+        }
+        void HistoryMenu(StackPanel s)
+        {
+            var again = Look.Row("Bring back closed tab", "Ctrl+Shift+T", () => Do(Reopen)); again.IsEnabled = closed.Count > 0; s.Children.Add(again); s.Children.Add(Look.Row("Show all history", "Ctrl+H", () => Do(() => OpenOwn("history"))));
+            if (Store.Private || Store.History.Count == 0) return; s.Children.Add(Look.Rule());
+            foreach (var v in Store.History.Take(14).ToList()) s.Children.Add(Line(MarkFace(new Store.Mark { title = v.title, url = v.url }), v.title, v.url, () => Do(() => Open(v.url, true, null))));
+        }
+        void MarksMenu(StackPanel s)
+        {
+            var t = Current; var can = t != null && !t.Internal; var add = Look.Row(can && Store.IsMarked(t.Url) ? "Remove this bookmark" : "Bookmark this page", "Ctrl+D", () => Do(Star)); add.IsEnabled = can; s.Children.Add(add);
+            s.Children.Add(Look.Row(Store.On("marks") ? "Hide the bookmarks bar" : "Show the bookmarks bar", "Ctrl+Shift+B", () => Do(() => Store.Set("marks", !Store.On("marks"))))); s.Children.Add(Look.Row("Manage bookmarks", "Ctrl+Shift+O", () => Do(() => OpenOwn("bookmarks"))));
+            var all = Inside(null); if (all.Count == 0) return; s.Children.Add(Look.Rule());
+            foreach (var w in all.Take(60)) if (w is Store.Mark m) s.Children.Add(Line(MarkFace(m), m.title, m.url, () => Do(() => Current?.Go(m.url)))); else if (w is string f) s.Children.Add(Line(Look.Icon(Folder, 16), Last(f), null, () => MarksCard(menu, f, Inside(f), true)));
+        }
+        void ToolsMenu(StackPanel s)
+        {
+            if (!Store.Private) s.Children.Add(Look.Row("Scripts", "", () => Do(() => OpenOwn("scripts"))));
+            s.Children.Add(Look.Row("Customize the home page", "", () => Do(async () => { if (Current?.OnStart != true) Open(Pages.Start, true, null); await Task.Delay(120); startPage.Customize(); })));
+            var a = Look.Row("Developer tools", "F12", () => Do(() => Current?.Core?.OpenDevToolsWindow())); var b = Look.Row("What each tab uses", "Shift+Esc", () => Do(() => Current?.Core?.OpenTaskManagerWindow())); a.IsEnabled = b.IsEnabled = Current?.Core != null; s.Children.Add(a); s.Children.Add(b);
+        }
+        FrameworkElement ZoomRow(bool page)
+        {
+            var g = new DockPanel { Height = 32, Margin = new Thickness(8, 0, 2, 0), IsEnabled = page }; var kids = new StackPanel { Orientation = Orientation.Horizontal }; DockPanel.SetDock(kids, Dock.Right); var now = Look.Text("", Look.RowSize); now.Width = 44; now.TextAlignment = TextAlignment.Center;
+            void Say() => now.Text = Math.Round((page ? Current.View.ZoomFactor : 1) * 100) + "%"; void By(int d) { if (Current?.View == null) return; var steps = new[] { .3, .5, .67, .8, .9, 1, 1.1, 1.2, 1.33, 1.5, 1.7, 2, 2.4, 3 }; var z = Current.View.ZoomFactor; Current.View.ZoomFactor = d == 0 ? double.Parse(Store.Str("zoom").TrimEnd('%')) / 100 : d > 0 ? steps.Where(x => x > z + .01).DefaultIfEmpty(3).First() : steps.Where(x => x < z - .01).DefaultIfEmpty(.3).Last(); Say(); }
+            kids.Children.Add(Look.Button(Look.Icon("M4.500 9h9", 15), "Smaller", () => By(-1), 30, 30, "Round")); var mid = Look.Button(now, "Back to normal", () => By(0), 46, 28); kids.Children.Add(mid); kids.Children.Add(Look.Button(Look.Icon(I.Plus, 15), "Bigger", () => By(1), 30, 30, "Round")); kids.Children.Add(Look.Button(Look.Icon(I.Whole, 14), "Full screen (F11)", () => Do(KeyFull), 30, 30, "Round"));
+            g.Children.Add(kids); g.Children.Add(Look.Text("Zoom", Look.RowSize)); if (!page) g.Opacity = .5; Say(); return g;
+        }
+        async void SavePage() { try { if (Current?.Core != null) await Current.Core.ShowSaveAsUIAsync(); } catch (Exception e) { App.Log(e); } }
+        // The page's own search box opens with Ctrl+F, so that is what gets pressed
+        async void FindIt() { if (Current?.Core == null) return; FocusPage(Current); await Task.Delay(150); if (IsActive) Native.Press(0x11, 0x46); }
+        void Quit() { foreach (var w in All.ToList()) w.Close(); }
+
+        void TabsCard()
+        {
+            var s = new StackPanel(); foreach (var t in Tabs.ToList()) { var b = Line(Face(t), t.OnStart ? "New Tab" : t.Title, null, () => Do(() => Show(t))); if (t == Current) b.SetResourceReference(BackgroundProperty, "Soft"); s.Children.Add(b); }
+            Pop(sheets, new ScrollViewer { Content = s, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = Math.Max(240, ActualHeight - 110), Focusable = false }, 320);
+        }
+
+        // The left end of the address bar: which search engine is used, or how the page was loaded
+        void Chip(Tab t)
+        {
+            var kind = t == null || t.Internal ? "find" : t.Url.StartsWith("https:") ? "lock" : "info"; hint.Text = "Search with " + Store.Str("engine") + " or enter address"; if (Equals(chip.DataContext, kind)) return; chip.DataContext = kind;
+            var s = new StackPanel { Orientation = Orientation.Horizontal }; s.Children.Add(Look.Icon(kind == "find" ? I.Search : kind == "lock" ? I.Lock : I.Info, 16)); if (kind == "find") { var f = Look.Icon(I.Fold, 13); f.Margin = new Thickness(6, 0, 0, 0); s.Children.Add(f); }
+            chip.Content = s; chip.Width = kind == "find" ? 51 : 34; if (kind == "find") chip.SetResourceReference(BackgroundProperty, "Chip"); else chip.Background = Brushes.Transparent; chip.ToolTip = kind == "find" ? "Choose where to search" : "About this site"; AutomationProperties.SetName(chip, (string)chip.ToolTip);
+        }
+        void ChipCard()
+        {
+            var s = new StackPanel(); var t = Current;
+            if (t == null || t.Internal) { foreach (var n in new[] { "Google", "DuckDuckGo", "Bing", "Brave Search", "Startpage" }) { var b = Look.Row(n, "", () => Do(() => { Store.Set("engine", n); FocusAddress(); })); if (n == Store.Str("engine")) b.SetResourceReference(BackgroundProperty, "Soft"); s.Children.Add(b); } Pop(chip, s, 220, false); return; }
+            var h = Look.Text(t.Host, Look.RowSize, "Ink", FontWeights.SemiBold); h.Margin = new Thickness(8, 6, 8, 2); s.Children.Add(h); var safe = t.Url.StartsWith("https:"); var x = Look.Text(safe ? "What you send to this site is encrypted (HTTPS)." : t.Url.StartsWith("http:") ? "This site isn't encrypted. Don't type passwords or card numbers here." : "This page isn't a normal website.", 12.5, "Muted"); x.TextWrapping = TextWrapping.Wrap; x.Margin = new Thickness(8, 0, 8, 8); s.Children.Add(x);
+            if (Passwords.For(t.Url).Count > 0) s.Children.Add(Look.Row("Saved logins for this site", "", () => { CloseCards(); shutFor = null; LoginCard(); })); s.Children.Add(Look.Row("Privacy settings", "", () => Do(() => OpenOwn("settings")))); Pop(chip, s, 300, false);
         }
 
         async void JustStream()

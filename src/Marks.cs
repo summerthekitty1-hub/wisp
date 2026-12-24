@@ -19,21 +19,21 @@ namespace Wisp
 
         public void MarksBar()
         {
-            markRow.Visibility = Store.On("marks") && !full ? Visibility.Visible : Visibility.Collapsed; barItems.Clear(); barWhat.Clear(); barRow = null; if (markRow.Visibility != Visibility.Visible) { markRow.Child = null; return; }
-            var all = new DockPanel { Height = 34, Margin = new Thickness(8, 0, 8, 3), LastChildFill = true };
+            markRow.Visibility = Store.On("marks") && !full ? Visibility.Visible : Visibility.Collapsed; toolRow.BorderThickness = new Thickness(0, 1, 0, Store.On("marks") ? 0 : 1); topRow.BorderThickness = new Thickness(0, 0, 0, (Bar || Side) && !Store.On("marks") ? 1 : 0); barItems.Clear(); barWhat.Clear(); barRow = null; if (markRow.Visibility != Visibility.Visible) { markRow.Child = null; return; }
+            var all = new DockPanel { Height = 26, Margin = new Thickness(6, 0, 4, 0), LastChildFill = true };
             if (Store.Marks.Count == 0)
             {
-                var hint = Look.Text("Bookmarks show up here. Click the star on a page to add it.", 13, "Muted"); hint.Margin = new Thickness(8, 0, 6, 0); DockPanel.SetDock(hint, Dock.Left); all.Children.Add(hint);
-                var b = Look.Button(Look.Text("Import from another browser", 13, "Accent"), null, () => OpenOwn("bookmarks"), double.NaN, 30); b.Padding = new Thickness(8, 0, 8, 0); b.HorizontalAlignment = HorizontalAlignment.Left; all.Children.Add(b); markRow.Child = all; return;
+                var hint = Look.Text("Bookmarks show up here. Click the star on a page to add it.", 12, "Muted"); hint.Margin = new Thickness(5, 0, 6, 0); DockPanel.SetDock(hint, Dock.Left); all.Children.Add(hint);
+                var b = Look.Button(Look.Text("Import from another browser", 12, "Accent"), null, () => OpenOwn("bookmarks"), double.NaN, 24); b.Padding = new Thickness(8, 0, 8, 0); b.HorizontalAlignment = HorizontalAlignment.Left; all.Children.Add(b); markRow.Child = all; return;
             }
             if (!iconsAsked) { iconsAsked = true; MarkIcons(); }
-            barMore = Look.Button(Look.Icon(More, 16), "More bookmarks", () => MarksCard(barMore, null, barWhat.Where((w, i) => barItems[i].Visibility != Visibility.Visible).ToList(), true), 34, 30); DockPanel.SetDock(barMore, Dock.Right); all.Children.Add(barMore);
+            barMore = Look.Button(Look.Icon(More, 16), "More bookmarks", () => MarksCard(barMore, null, barWhat.Where((w, i) => barItems[i].Visibility != Visibility.Visible).ToList(), true), 30, 24); DockPanel.SetDock(barMore, Dock.Right); all.Children.Add(barMore);
             barRow = new StackPanel { Orientation = Orientation.Horizontal, ClipToBounds = true };
             foreach (var what in Inside(null).Take(80))
             {
                 var folder = what as string; var m = what as Store.Mark; var name = folder ?? m.title; var icons = m != null && Store.On("markIcons");
-                var c = new StackPanel { Orientation = Orientation.Horizontal }; c.Children.Add(folder != null ? Look.Icon(Folder, 16) : MarkFace(m)); if (!icons) { var t = Look.Text(name, 13); t.MaxWidth = 150; t.Margin = new Thickness(8, 0, 0, 0); c.Children.Add(t); }
-                Button b = null; b = Look.Button(c, folder != null ? name : m.title + "\n" + m.url, () => { if (folder != null) MarksCard(b, folder, Inside(folder), false); else Current?.Go(m.url); }, double.NaN, 30); b.Padding = new Thickness(8, 0, 8, 0); AutomationProperties.SetName(b, name);
+                var c = new StackPanel { Orientation = Orientation.Horizontal }; c.Children.Add(folder != null ? Look.Icon(Folder, 16) : MarkFace(m)); if (!icons) { var t = Look.Text(name, 12); t.MaxWidth = 134; t.Margin = new Thickness(4, 0, 0, 0); c.Children.Add(t); }
+                Button b = null; b = Look.Button(c, folder != null ? name : m.title + "\n" + m.url, () => { if (folder != null) MarksCard(b, folder, Inside(folder), false); else Current?.Go(m.url); }, double.NaN, 24); b.Padding = new Thickness(3, 0, 3, 0); AutomationProperties.SetName(b, name);
                 Wire(b, what); barRow.Children.Add(b); barItems.Add(b); barWhat.Add(what);
             }
             all.Children.Add(barRow); markRow.Child = all; FitBar();
@@ -41,9 +41,9 @@ namespace Wisp
         // Whatever doesn't fit goes behind the arrow
         void FitBar()
         {
-            if (barRow == null || barItems.Count == 0) return; var room = markRow.ActualWidth > 0 ? markRow.ActualWidth - 16 : ActualWidth - 16; if (room <= 0) return;
-            var need = new List<double>(); foreach (var b in barItems) { b.Visibility = Visibility.Visible; b.Measure(new Size(double.PositiveInfinity, 30)); need.Add(b.DesiredSize.Width); }
-            var over = need.Sum() > room || Inside(null).Count > barItems.Count; barMore.Visibility = over ? Visibility.Visible : Visibility.Collapsed; if (over) room -= 34;
+            if (barRow == null || barItems.Count == 0) return; var room = markRow.ActualWidth > 0 ? markRow.ActualWidth - 10 : ActualWidth - 10; if (room <= 0) return;
+            var need = new List<double>(); foreach (var b in barItems) { b.Visibility = Visibility.Visible; b.Measure(new Size(double.PositiveInfinity, 24)); need.Add(b.DesiredSize.Width); }
+            var over = need.Sum() > room || Inside(null).Count > barItems.Count; barMore.Visibility = over ? Visibility.Visible : Visibility.Collapsed; if (over) room -= 30;
             double x = 0; for (var i = 0; i < need.Count; i++) { x += need[i]; barItems[i].Visibility = x <= room ? Visibility.Visible : Visibility.Collapsed; }
         }
 
@@ -115,9 +115,9 @@ namespace Wisp
                 if (trail.Count > 0) s.Children.Add(Look.Row("\u2039  " + Last(here), "", () => { var up = trail.Pop(); Fill(up.Key, up.Value); }));
                 foreach (var w in list.Take(400))
                 {
-                    var f = w as string; var m = w as Store.Mark; var g = new DockPanel(); var face = f != null ? Look.Icon(Folder, 16) : MarkFace(m); face.Margin = new Thickness(0, 0, 12, 0); g.Children.Add(face);
-                    if (f != null) { var n = Look.Text("\u203a", 16, "Muted"); DockPanel.SetDock(n, Dock.Right); g.Children.Add(n); } g.Children.Add(Look.Text(f != null ? Last(f) : m.title));
-                    var b = Look.Button(g, f != null ? null : m.url, () => { if (f != null) { trail.Push(new KeyValuePair<string, List<object>>(here, list)); Fill(f, Inside(f)); } else Do(() => Current?.Go(m.url)); }, double.NaN, 36); b.HorizontalContentAlignment = HorizontalAlignment.Stretch; b.Padding = new Thickness(10, 0, 10, 0); AutomationProperties.SetName(b, f != null ? Last(f) : m.title);
+                    var f = w as string; var m = w as Store.Mark; var g = new DockPanel(); var face = f != null ? Look.Icon(Folder, 16) : MarkFace(m); face.Margin = new Thickness(0, 0, 9, 0); g.Children.Add(face);
+                    if (f != null) { var n = Look.Icon(Look.Icons.Next, 15); DockPanel.SetDock(n, Dock.Right); g.Children.Add(n); } g.Children.Add(Look.Text(f != null ? Last(f) : m.title, Look.RowSize));
+                    var b = Look.Button(g, f != null ? null : m.url, () => { if (f != null) { trail.Push(new KeyValuePair<string, List<object>>(here, list)); Fill(f, Inside(f)); } else Do(() => Current?.Go(m.url)); }, double.NaN, 30); b.HorizontalContentAlignment = HorizontalAlignment.Stretch; b.Padding = new Thickness(6, 0, 6, 0); AutomationProperties.SetName(b, f != null ? Last(f) : m.title);
                     if (m != null) { b.PreviewMouseDown += (o, e) => { if (e.ChangedButton == MouseButton.Middle) { e.Handled = true; Open(m.url, false, Current); } }; } s.Children.Add(b);
                 }
             }

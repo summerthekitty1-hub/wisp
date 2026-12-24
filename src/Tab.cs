@@ -348,6 +348,8 @@ namespace Wisp
         [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern IntPtr OpenProcess(int access, bool inherit, int id);
         [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
         [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] public struct Spot { public int X, Y; }
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern void keybd_event(byte k, byte scan, uint flags, IntPtr extra);
+        public static void Press(byte with, byte key) { keybd_event(with, 0, 0, IntPtr.Zero); keybd_event(key, 0, 0, IntPtr.Zero); keybd_event(key, 0, 2, IntPtr.Zero); keybd_event(with, 0, 2, IntPtr.Zero); }
         [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool GetCursorPos(out Spot p);
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int t, uint f);
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool ReleaseCapture();

@@ -22,8 +22,8 @@ namespace Wisp
 
         static readonly Dictionary<string, object> Defaults = new Dictionary<string, object>
         {
-            ["theme"] = "Match Windows", ["accent"] = "Teal", ["layout"] = "Two rows", ["size"] = "Normal", ["marks"] = true, ["markIcons"] = false, ["homeBtn"] = false, ["darkSites"] = true, ["zoom"] = "100%", ["motion"] = true,
-            ["open"] = "Start page", ["pins"] = true, ["clock"] = false, ["clock24"] = false,
+            ["theme"] = "Match Windows", ["accent"] = "Violet", ["layout"] = "Two rows", ["size"] = "Normal", ["marks"] = true, ["markIcons"] = false, ["homeBtn"] = false, ["darkSites"] = true, ["zoom"] = "100%", ["motion"] = true,
+            ["open"] = "Start page", ["pins"] = true, ["clock"] = false, ["clock24"] = false, ["finder"] = false, ["logo"] = true, ["wallpaper"] = "Stars",
             ["engine"] = "Google", ["suggest"] = false, ["fromHistory"] = true,
             ["sleep"] = true, ["sleepAfter"] = "15 minutes", ["sound"] = true, ["nextTo"] = false, ["switchTo"] = false, ["warn"] = true,
             ["popups"] = true,

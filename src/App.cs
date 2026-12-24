@@ -15,7 +15,7 @@ namespace Wisp
 {
     static class App
     {
-        public static readonly FontFamily Font = new FontFamily("Segoe UI Variable Text, Segoe UI");
+        public static readonly FontFamily Font = new FontFamily("Segoe UI");
         static string Pipe => "Diglett-" + Environment.UserName;
 
         [STAThread]

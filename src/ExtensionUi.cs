@@ -24,8 +24,7 @@ namespace Wisp
         void ExtensionButtons()
         {
             pins.Children.Clear(); var mine = Extensions.All.ToList();
-            puzzle.Visibility = mine.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-            foreach (var x in mine.Where(e => e.Pinned && e.Enabled && (e.Popup != null || e.Options != null || e.Click))) { Button b = null; b = Look.Button(ExtFace(x, 18), x.Name, () => Press(x, b)); pins.Children.Add(b); }
+                        foreach (var x in mine.Where(e => e.Pinned && e.Enabled && (e.Popup != null || e.Options != null || e.Click))) { Button b = null; b = Look.Button(ExtFace(x, 16), x.Name, () => Press(x, b), 36, 36, "Round"); pins.Children.Add(b); }
             Update();
         }
 
@@ -34,9 +33,10 @@ namespace Wisp
             var s = new StackPanel();
             foreach (var x in Extensions.All)
             {
-                var g = new StackPanel { Orientation = Orientation.Horizontal }; g.Children.Add(ExtFace(x, 18)); var t = Look.Text(x.Name); t.MaxWidth = 230; t.Margin = new Thickness(12, 0, 0, 0); g.Children.Add(t);
-                var b = Look.Button(g, null, () => Do(() => Press(x, puzzle)), double.NaN, 40); System.Windows.Automation.AutomationProperties.SetName(b, x.Name); b.HorizontalContentAlignment = HorizontalAlignment.Left; b.Padding = new Thickness(10, 0, 10, 0); b.IsEnabled = x.Enabled; s.Children.Add(b);
+                var g = new StackPanel { Orientation = Orientation.Horizontal }; g.Children.Add(ExtFace(x, 16)); var t = Look.Text(x.Name, Look.RowSize); t.MaxWidth = 230; t.Margin = new Thickness(9, 0, 0, 0); g.Children.Add(t);
+                var b = Look.Button(g, null, () => Do(() => Press(x, puzzle)), double.NaN, 32); System.Windows.Automation.AutomationProperties.SetName(b, x.Name); b.HorizontalContentAlignment = HorizontalAlignment.Left; b.Padding = new Thickness(6, 0, 6, 0); b.IsEnabled = x.Enabled; s.Children.Add(b);
             }
+            if (s.Children.Count > 0) s.Children.Add(Look.Rule()); else s.Children.Add(Look.Row("Get extensions", "", () => Do(() => Open("https://chromewebstore.google.com/category/extensions", true, Current))));
             s.Children.Add(Look.Row("Manage extensions", "", () => Do(() => OpenOwn("extensions"))));
             Pop(puzzle, s, 310);
         }

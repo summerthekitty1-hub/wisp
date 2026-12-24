@@ -19,10 +19,12 @@ namespace Wisp
     class StartPage : Grid
     {
         const int Most = 24;
-        readonly TextBox box = new TextBox { FontSize = 17 };
-        readonly TextBlock hint = Look.Text(Store.Private ? "Search privately" : "Search the web", 17, "Muted"), clock = Look.Text("", 72, "Ink", FontWeights.Light);
+        readonly TextBox box = new TextBox { FontSize = 15 };
+        readonly TextBlock hint = Look.Text(Store.Private ? "Search privately" : "Search the web", 15, "Muted"), clock = Look.Text("", 64, "Ink", FontWeights.Light);
         readonly WrapPanel tiles = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center };
-        readonly Border area = new Border { Background = Brushes.Transparent, Margin = new Thickness(0, 26, 0, 0), Padding = new Thickness(0, 8, 0, 8), MinHeight = 120, MaxWidth = 800 };
+        readonly Border area = new Border { Background = Brushes.Transparent, Padding = new Thickness(0, 6, 0, 8), MinHeight = 120, MaxWidth = 1000 };
+        readonly StackPanel logo = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(24, 23, 0, 0), IsHitTestVisible = false };
+        readonly Border find; readonly Button pen;
         readonly DispatcherTimer tick = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
         FrameworkElement plus; Store.Shortcut moving;
         public event Action<string> Go, Near; public event Action Typing;
@@ -38,22 +40,66 @@ namespace Wisp
             var mid = new Grid(); mid.Children.Add(hint); mid.Children.Add(box);
             var icon = Look.Icon("M3.5 9a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0-11 0M13.2 13.2 17 17", 20, null, 20); icon.Margin = new Thickness(20, 0, 14, 0); DockPanel.SetDock(icon, Dock.Left);
             var row = new DockPanel(); row.Children.Add(icon); row.Children.Add(mid);
-            var find = new Border { Height = 56, MaxWidth = 560, CornerRadius = new CornerRadius(16), BorderThickness = new Thickness(2), BorderBrush = Brushes.Transparent, Child = row, Cursor = Cursors.IBeam }.Res(Border.BackgroundProperty, "Soft");
+            find = new Border { Height = 48, MaxWidth = 620, Margin = new Thickness(0, 0, 0, 24), CornerRadius = new CornerRadius(24), BorderThickness = new Thickness(2), BorderBrush = Brushes.Transparent, Child = row, Cursor = Cursors.IBeam }.Res(Border.BackgroundProperty, "Soft");
             find.MouseLeftButtonDown += (s, e) => box.Focus(); box.GotKeyboardFocus += (s, e) => find.SetResourceReference(Border.BorderBrushProperty, "Accent"); box.LostKeyboardFocus += (s, e) => find.BorderBrush = Brushes.Transparent;
-            clock.HorizontalAlignment = HorizontalAlignment.Center; clock.Margin = new Thickness(0, 0, 0, 30);
-            var all = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(24) }; all.Children.Add(clock); all.Children.Add(find); all.Children.Add(area); area.Child = tiles;
+            clock.HorizontalAlignment = HorizontalAlignment.Center; clock.Margin = new Thickness(0, 0, 0, 18);
+            var all = new StackPanel { VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(24, 98, 24, 24) }; all.Children.Add(clock); all.Children.Add(find); all.Children.Add(area); area.Child = tiles;
             area.MouseEnter += (s, e) => ShowPlus(); area.MouseLeave += (s, e) => ShowPlus();
             if (Store.Private) { var t = Look.Text("Diglett forgets this window\u2019s history, cookies and logins when you close it. Files you download stay, and websites and your internet provider can still see what you visit.", 14, "Muted"); t.TextWrapping = TextWrapping.Wrap; t.TextAlignment = TextAlignment.Center; t.MaxWidth = 380; t.LineHeight = 21; t.Margin = new Thickness(0, 34, 0, 0); all.Children.Add(t); }
             Children.Add(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Content = all, Focusable = false });
+            var pic = new Image { Source = new BitmapImage(new Uri("pack://application:,,,/Diglett;component/diglett.ico")) { }, Width = 62, Height = 62 }; RenderOptions.SetBitmapScalingMode(pic, BitmapScalingMode.HighQuality); logo.Children.Add(pic); var name = Look.Text("Diglett", 31, "Ink", FontWeights.SemiBold); name.Margin = new Thickness(14, 0, 0, 3); logo.Children.Add(name); Children.Add(logo);
+            pen = Look.Button(Look.Icon(Look.Icons.Pen, 16), "Customize this page", Customize, 36, 36, "Round"); pen.HorizontalAlignment = HorizontalAlignment.Right; pen.VerticalAlignment = VerticalAlignment.Bottom; pen.Margin = new Thickness(0, 0, 19, 19); pen.SetResourceReference(Control.BackgroundProperty, "Accent"); pen.SetResourceReference(Control.ForegroundProperty, "OnAccent"); pen.IsTabStop = false; if (!Store.Private) Children.Add(pen);
             tick.Tick += (s, e) => Time();
-            IsVisibleChanged += (s, e) => { if (IsVisible) { box.Text = ""; Fill(); } else tick.Stop(); };
+            IsVisibleChanged += (s, e) => { if (IsVisible) { box.Text = ""; Fill(); } else { tick.Stop(); Forget(); } };
         }
 
         void Time() { clock.Text = DateTime.Now.ToString(Store.On("clock24") ? "H:mm" : "h:mm"); }
 
+        // ---------- background ----------
+        static readonly string Own = Path.Combine(Store.Main, "background.jpg"); static ImageBrush stars; string back; int seen;
+        void Backdrop()
+        {
+            seen++; var w = Store.Private ? "Plain" : Store.Str("wallpaper"); if (w == "My picture" && !File.Exists(Own)) w = "Plain"; var now = w + (w == "My picture" ? File.GetLastWriteTimeUtc(Own).Ticks.ToString() : ""); if (back == now) return; back = now;
+            Look.Darken(this, w != "Plain"); if (w == "Plain") { this.Res(BackgroundProperty, "Page"); return; }
+            try
+            {
+                if (w == "Stars")
+                {
+                    // One small picture with few colors, repeated: a megabyte instead of the fifteen a full screen one takes
+                    if (stars == null) { var p = new BitmapImage(); p.BeginInit(); p.UriSource = new Uri("pack://application:,,,/Diglett;component/pages/stars.png"); p.CreateOptions = BitmapCreateOptions.PreservePixelFormat; p.CacheOption = BitmapCacheOption.OnLoad; p.EndInit(); p.Freeze(); stars = new ImageBrush(p) { TileMode = TileMode.Tile, ViewportUnits = BrushMappingMode.Absolute, Viewport = new Rect(0, 0, 1024, 1024) }; stars.Freeze(); }
+                    Background = stars; return;
+                }
+                var m = new BitmapImage(); m.BeginInit(); m.UriSource = new Uri(Own); m.CreateOptions = BitmapCreateOptions.IgnoreImageCache | BitmapCreateOptions.PreservePixelFormat; m.CacheOption = BitmapCacheOption.OnLoad; m.EndInit(); m.Freeze(); var b = new ImageBrush(m) { Stretch = Stretch.UniformToFill }; b.Freeze(); Background = b;
+            }
+            catch (Exception e) { App.Log(e); this.Res(BackgroundProperty, "Page"); }
+        }
+        // Your own picture is large, so it leaves memory a while after the last look at this page
+        async void Forget() { if (Store.Str("wallpaper") != "My picture") return; var at = ++seen; await Task.Delay(20000); if (at == seen && !IsVisible) { back = null; Background = Brushes.Transparent; } }
+        public static void Choose(MainWindow win)
+        {
+            var d = new Microsoft.Win32.OpenFileDialog { Filter = "Pictures|*.jpg;*.jpeg;*.png;*.bmp;*.webp;*.gif;*.tif;*.tiff", Title = "Choose a background" }; if (d.ShowDialog(win) != true) return;
+            try
+            {
+                // Kept as a copy no larger than the screen
+                double w = System.Windows.Forms.Screen.AllScreens.Max(x => x.Bounds.Width), h = System.Windows.Forms.Screen.AllScreens.Max(x => x.Bounds.Height); BitmapSource p = BitmapFrame.Create(new Uri(d.FileName), BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad);
+                var k = Math.Min(1, Math.Max(w / p.PixelWidth, h / p.PixelHeight)); if (k < 1) p = new TransformedBitmap(p, new ScaleTransform(k, k)); var j = new JpegBitmapEncoder { QualityLevel = 92 }; j.Frames.Add(BitmapFrame.Create(new FormatConvertedBitmap(p, PixelFormats.Bgr24, null, 0))); Directory.CreateDirectory(Store.Main); using (var f = File.Create(Own)) j.Save(f);
+                Store.Set("wallpaper", "My picture"); foreach (var x in MainWindow.All) x.Redo();
+            }
+            catch (Exception e) { App.Log(e); Look.Ask(win, "That picture can't be opened", "Try a .jpg or .png file.", "OK", null); }
+        }
+        public void Customize()
+        {
+            var s = new StackPanel(); var h = Look.Text("Background", 12.5, "Muted"); h.Margin = new Thickness(6, 4, 0, 2); s.Children.Add(h);
+            var win = MainWindow.Me; void Again(Action a) { a(); win.CloseCards(); Customize(); }
+            s.Children.Add(Look.Choice(new[] { "Stars", "Plain", "My picture" }, Store.Str("wallpaper"), v => { if (v == "My picture" && !File.Exists(Own)) { win.CloseCards(); Choose(win); } else Again(() => Store.Set("wallpaper", v)); })); s.Children.Add(Look.Row("Choose a picture\u2026", "", () => { win.CloseCards(); Choose(win); })); s.Children.Add(Look.Rule());
+            foreach (var o in new[] { Tuple.Create("pins", "Shortcuts"), Tuple.Create("finder", "Search box"), Tuple.Create("clock", "Clock"), Tuple.Create("logo", "Diglett name") }) s.Children.Add(Look.Switch(o.Item2, Store.On(o.Item1), v => Again(() => Store.Set(o.Item1, v))));
+            win.PopUp(pen, s, 290);
+        }
+
         List<Store.Shortcut> drawn; string look;
         public void Fill()
         {
+            Backdrop(); find.Visibility = Store.On("finder") ? Visibility.Visible : Visibility.Collapsed; logo.Visibility = Store.On("logo") ? Visibility.Visible : Visibility.Collapsed;
             clock.Visibility = Store.On("clock") ? Visibility.Visible : Visibility.Collapsed; if (Store.On("clock")) { Time(); tick.Start(); } else tick.Stop();
             area.Visibility = Store.On("pins") ? Visibility.Visible : Visibility.Collapsed; if (!Store.On("pins")) { tiles.Children.Clear(); drawn = null; return; }
             // Opening a tab only builds the shortcuts again when something about them changed
@@ -62,9 +108,10 @@ namespace Wisp
             plus = null;
             if (!Store.Private && Store.Shortcuts.Count < Most)
             {
-                var round = new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(17), Child = Look.Icon(Look.Icons.Plus, 18), HorizontalAlignment = HorizontalAlignment.Center }.Res(Border.BackgroundProperty, "Accent"); round.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "OnAccent"); ((FrameworkElement)round.Child).SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "OnAccent");
-                var b = Look.Button(new Grid { Width = 64, Height = 64, Children = { round } }, "Add a shortcut", () => Change(null), 86, 116); b.VerticalContentAlignment = VerticalAlignment.Top; b.Padding = new Thickness(0, 10, 0, 0); b.GotKeyboardFocus += (s, e) => ShowPlus(); b.LostKeyboardFocus += (s, e) => ShowPlus(); plus = b; tiles.Children.Add(b);
+                var round = new Border { Width = 64, Height = 64, CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Child = Look.Icon(Look.Icons.Plus, 22), HorizontalAlignment = HorizontalAlignment.Center }.Res(Border.BackgroundProperty, "Tile").Res(Border.BorderBrushProperty, "TileLine");
+                var b = Look.Button(round, "Add a shortcut", () => Change(null), 86, 116, "Bare"); b.Padding = new Thickness(0, 6, 0, 0); b.GotKeyboardFocus += (s, e) => ShowPlus(); b.LostKeyboardFocus += (s, e) => ShowPlus(); plus = b; tiles.Children.Add(b);
             }
+            var n = Store.Shortcuts.Count; tiles.MaxWidth = n > 8 ? 8 * 86 + 1 : double.PositiveInfinity; tiles.Margin = new Thickness(plus != null && n > 0 && n <= 8 ? 86 : 0, 0, 0, 0);
             ShowPlus(); Fetch();
         }
         // The + shows while the mouse is over the shortcuts, and stays while there are none yet
@@ -76,13 +123,13 @@ namespace Wisp
             var pic = Big(host); FrameworkElement face;
             if (pic != null) { face = new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(8), Background = new ImageBrush(pic) { Stretch = Stretch.Uniform } }; RenderOptions.SetBitmapScalingMode(face, BitmapScalingMode.HighQuality); }
             else { var l = Look.Text(name.Substring(0, 1).ToUpperInvariant(), 18, "Ink", FontWeights.SemiBold); l.Foreground = Brushes.White; l.HorizontalAlignment = HorizontalAlignment.Center; face = new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(8), Background = new SolidColorBrush(Look.Hex(new[] { "#A3385F", "#B24A2C", "#2F6BB0", "#6A4FB3", "#1F7A5A" }[name.Sum(c => c) % 5])), Child = l }; }
-            var tile = new Border { Width = 64, Height = 64, CornerRadius = new CornerRadius(14), Child = face, HorizontalAlignment = HorizontalAlignment.Center }.Res(Border.BackgroundProperty, "Soft");
-            var t = Look.Text(x.title, 13); t.MaxWidth = 80; t.MaxHeight = 36; t.TextWrapping = TextWrapping.Wrap; t.TextAlignment = TextAlignment.Center; t.Margin = new Thickness(0, 8, 0, 0); t.HorizontalAlignment = HorizontalAlignment.Center;
+            var tile = new Border { Width = 64, Height = 64, CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Child = face, HorizontalAlignment = HorizontalAlignment.Center }.Res(Border.BackgroundProperty, "Tile").Res(Border.BorderBrushProperty, "TileLine");
+            var t = Look.Text(x.title, 12); t.MaxWidth = 78; t.MaxHeight = 34; t.TextWrapping = TextWrapping.Wrap; t.TextAlignment = TextAlignment.Center; t.Margin = new Thickness(0, 8, 0, 0); t.HorizontalAlignment = HorizontalAlignment.Center;
             var s = new StackPanel { VerticalAlignment = VerticalAlignment.Top }; s.Children.Add(tile); s.Children.Add(t);
-            var b = Look.Button(s, x.title + "\n" + x.url, () => Go?.Invoke(x.url), 86, 116); b.VerticalContentAlignment = VerticalAlignment.Top; b.Padding = new Thickness(0, 6, 0, 0); b.ToolTip = null; AutomationProperties.SetName(b, x.title);
+            var b = Look.Button(s, x.title + "\n" + x.url, () => Go?.Invoke(x.url), 86, 116, "Bare"); b.Padding = new Thickness(0, 6, 0, 0); b.ToolTip = null; AutomationProperties.SetName(b, x.title);
             var cell = new Grid { AllowDrop = true, Tag = x, Background = Brushes.Transparent }; cell.Children.Add(b);
-            var dots = Look.Button(Look.Icon("M4 9h.01M9 9h.01M14 9h.01", 16), "Edit or remove " + x.title, () => MainWindow.Me.ShortcutMenu(cell, x, this), 26, 26); dots.HorizontalAlignment = HorizontalAlignment.Right; dots.VerticalAlignment = VerticalAlignment.Top; dots.Opacity = 0; dots.SetResourceReference(Control.BackgroundProperty, "Pop"); cell.Children.Add(dots);
-            cell.MouseEnter += async (o, e) => { dots.Opacity = 1; await Task.Delay(80); if (cell.IsMouseOver && moving == null) Near?.Invoke(x.url); }; cell.MouseLeave += (o, e) => dots.Opacity = 0; dots.GotKeyboardFocus += (o, e) => dots.Opacity = 1; dots.LostKeyboardFocus += (o, e) => dots.Opacity = 0;
+            var dots = Look.Button(Look.Icon("M4 9h.01M9 9h.01M14 9h.01", 16), "Edit or remove " + x.title, () => MainWindow.Me.ShortcutMenu(cell, x, this), 28, 28, "Round"); dots.HorizontalAlignment = HorizontalAlignment.Right; dots.VerticalAlignment = VerticalAlignment.Top; dots.Opacity = 0; dots.SetResourceReference(Control.BackgroundProperty, "Pop"); cell.Children.Add(dots);
+            cell.MouseEnter += async (o, e) => { dots.Opacity = 1; tile.SetResourceReference(Border.BackgroundProperty, "Soft"); await Task.Delay(80); if (cell.IsMouseOver && moving == null) Near?.Invoke(x.url); }; cell.MouseLeave += (o, e) => { dots.Opacity = 0; tile.SetResourceReference(Border.BackgroundProperty, "Tile"); }; dots.GotKeyboardFocus += (o, e) => dots.Opacity = 1; dots.LostKeyboardFocus += (o, e) => dots.Opacity = 0;
             cell.PreviewMouseRightButtonUp += (o, e) => { e.Handled = true; MainWindow.Me.ShortcutMenu(cell, x, this); };
             cell.PreviewMouseDown += (o, e) => { if (e.ChangedButton == MouseButton.Middle) { e.Handled = true; MainWindow.Me.Open(x.url, false, null); } };
             // Drag to put them in another order
