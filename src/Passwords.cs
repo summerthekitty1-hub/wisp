@@ -136,7 +136,7 @@ const key=Symbol.for('diglett'),done=window[key]||Object.defineProperty(window,k
             var l = Open().FirstOrDefault(x => x.id == id); var page = t?.Core == null ? null : Site(t.Core.Source); if (l == null || page == null || !Fits(l.site, page)) return false;
             var at = new Uri(t.Core.Source).GetLeftPart(UriPartial.Authority);
             var js = "((at,user,pass,auto)=>{if(location.origin!==at)return false;" + Boxes
-                + "const put=(e,v)=>{done.add(e);if(auto&&e.value&&e.value!==v)return false;if(!auto)e.focus();const set=()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,v);for(const n of['input','change'])e.dispatchEvent(new Event(n,{bubbles:true,composed:true}))};set();if(auto)for(const t of[500,1500])setTimeout(()=>{if(!e.value&&e.isConnected&&document.activeElement!==e)set()},t);return true};"
+                + "const put=(e,v)=>{done.add(e);if(auto&&e.value&&e.value!==v)return false;if(!auto)e.focus();const set=()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,v);for(const n of['input','change'])e.dispatchEvent(new Event(n,{bubbles:true,composed:true}))};set();if(auto){let typed=false;e.addEventListener('keydown',()=>typed=true,{once:true});for(const t of[400,1200,2500,5000])setTimeout(()=>{if(!typed&&!e.value&&e.isConnected)set()},t)}return true};"
                 + "const{u,p}=find(auto);let ok=true;if(u&&user)ok=put(u,user);if(p){if(ok)put(p,pass);else done.add(p)}return !!(u||p)})(" + string.Join(",", new object[] { at, l.user, l.secret, auto }.Select(s => Store.Json.Serialize(s))) + ")";
             return await t.Core.ExecuteScriptAsync(js) == "true";
         }
