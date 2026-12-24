@@ -3,6 +3,26 @@ on:
   push: { branches: [lab] }
 permissions: { contents: write }
 jobs:
+  perf:
+    if: contains(github.event.head_commit.message, 'perf')
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: |
+          dotnet build Wisp.csproj -c Release -p:SelfTest=true -p:Bench=true -o bnew -v q; if ($LASTEXITCODE) { exit 1 }
+          python bench/browsers.py "$pwd\fake"; $env:WISP_BROWSERS = "$pwd\fake"
+          New-Item -ItemType Directory pics -Force | Out-Null; $env:WISP_MODE = 'perf'; $env:WISP_TEST = "$pwd\pics\log.txt"
+          $p = Start-Process bnew/Wisp.exe -PassThru; if (-not $p.WaitForExit(600000)) { 'TIMED OUT' | Add-Content pics/log.txt; Stop-Process -Name Wisp -Force }
+          Copy-Item "$env:TEMP\wisp-selftest\errors.txt" pics/errors.txt -ErrorAction Ignore
+          foreach ($f in ' ','--enable-features=BackForwardCache','--enable-features=msWebView2EnableBackForwardCache','--enable-features=msEdgeWebView2BackForwardCache,BackForwardCache') { $env:WISP_BF = $f; $env:WISP_FLAGS = $f; $p = Start-Process bnew/Wisp.exe -PassThru; if (-not $p.WaitForExit(60000)) { Stop-Process -Name Wisp -Force }; Start-Sleep 2 }
+          "=== tabs"; Get-Content pics/log.txt; Get-Content pics/errors.txt -ErrorAction Ignore
+      - if: always()
+        shell: bash
+        run: |
+          cd pics; git init -q -b lab-results; git add -A; git -c user.name=wisp -c user.email=wisp@users.noreply.github.com commit -qm "Lab pictures"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" lab-results
   tabs:
     if: contains(github.event.head_commit.message, 'tabs')
     runs-on: windows-latest

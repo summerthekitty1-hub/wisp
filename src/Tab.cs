@@ -75,7 +75,7 @@ namespace Wisp
 
         static async void LoadExtensions() { try { await Extensions.Start(); } catch (Exception e) { App.Log(e); } }
 
-        async void ReadIcon() { var c = Core; try { using (var png = await c.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png)) Icon = Pages.KeepIcon(Host, png); } catch { Icon = null; } Tell(); }
+        async void ReadIcon() { var c = Core; var fresh = Host != null && !Pages.HasIcon(Host); try { using (var png = await c.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png)) Icon = Pages.KeepIcon(Host, png); if (fresh && Icon != null && Store.Marks.Any(m => m.url.Contains("//" + Host + "/"))) MainWindow.Me.MarksBar(); } catch { Icon = null; } Tell(); }
 
         // Gets a likely page ready while its address is still being typed
         public async void Guess(string url)
@@ -248,7 +248,7 @@ namespace Wisp
         }
 
         // Pointing at a tab that was let go of starts loading it, so it is nearly ready by the click
-        public void Peek() { if (View == null && Asleep && !OnStart) { Asleep = false; Left = DateTime.UtcNow; again = shot != null; Go(Url); } }
+        public void Peek() { try { if (Core?.IsSuspended == true) { Core.Resume(); Asleep = false; Left = DateTime.UtcNow; Tell(); return; } } catch { } if (View == null && Asleep && !OnStart) { Asleep = false; Left = DateTime.UtcNow; again = shot != null; Go(Url); } }
 
         // Pauses the page. "unload" lets go of it completely; it loads again when the tab is opened.
         public async Task Sleep(bool unload)
@@ -302,6 +302,11 @@ namespace Wisp
         [System.Runtime.InteropServices.DllImport("psapi.dll")] static extern bool GetProcessMemoryInfo(IntPtr h, ref Counters c, int size);
         [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern IntPtr OpenProcess(int access, bool inherit, int id);
         [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+        [System.Runtime.InteropServices.DllImport("psapi.dll")] static extern bool EmptyWorkingSet(IntPtr h);
+        public static void Pack(int id) { var h = OpenProcess(0x1100, false, id); if (h == IntPtr.Zero) return; EmptyWorkingSet(h); CloseHandle(h); }
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] struct Ram { public int Size, Load; public ulong A, B, C, D, E, F, G; }
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx(ref Ram r);
+        public static int RamUsed() { var r = new Ram { Size = 64 }; return GlobalMemoryStatusEx(ref r) ? r.Load : 0; }
         public static long InRam(int id)
         {
             var h = OpenProcess(0x1000, false, id); if (h == IntPtr.Zero) return 0;

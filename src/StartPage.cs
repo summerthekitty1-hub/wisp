@@ -43,7 +43,7 @@ namespace Wisp
         {
             clock.Visibility = Store.On("clock") ? Visibility.Visible : Visibility.Collapsed; if (Store.On("clock")) { Time(); tick.Start(); } else tick.Stop();
             pins.Children.Clear(); if (!Store.On("pins")) return;
-            foreach (var m in Store.Marks.Take(12))
+            foreach (var m in Store.Marks.Where(m => m.folder == null).Take(12))
             {
                 var pic = Pages.SavedIcon(m.url); var name = Uri.TryCreate(m.url, UriKind.Absolute, out var u) ? u.Host : m.title; if (name.StartsWith("www.")) name = name.Substring(4); if (name == "") name = "?";
                 var face = new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(12), HorizontalAlignment = HorizontalAlignment.Center };

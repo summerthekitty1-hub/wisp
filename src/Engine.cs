@@ -51,6 +51,25 @@ namespace Wisp
             var f = Store.Str("folder"); if (f != "" && Directory.Exists(f)) p.DefaultDownloadFolderPath = f;
         }
 
+        // Paused tabs don't touch their memory, so Windows can compress it. Pages that share a process with a tab in use are left alone.
+        static readonly HashSet<int> packed = new HashSet<int>(); static HashSet<uint> last = new HashSet<uint>();
+        public static async Task Pack()
+        {
+            try
+            {
+                var tabs = MainWindow.Me.Tabs; var asleep = new HashSet<uint>(tabs.Where(t => t.Core?.IsSuspended == true).Select(t => t.Core.FrameId)); if (asleep.Count == 0) { packed.Clear(); last.Clear(); return; } if (last.SetEquals(asleep)) return;
+                var list = await Env.GetProcessExtendedInfosAsync(); var still = new HashSet<uint>(MainWindow.Me.Tabs.Where(t => t.Core?.IsSuspended == true).Select(t => t.Core.FrameId)); var now = new HashSet<int>();
+                foreach (var p in list)
+                {
+                    if (p.ProcessInfo.Kind != CoreWebView2ProcessKind.Renderer || p.AssociatedFrameInfos.Count == 0) continue;
+                    if (!p.AssociatedFrameInfos.All(f => { while (f.ParentFrameInfo != null) f = f.ParentFrameInfo; return still.Contains(f.FrameId); })) continue;
+                    now.Add(p.ProcessInfo.ProcessId); if (!packed.Contains(p.ProcessInfo.ProcessId)) Native.Pack(p.ProcessInfo.ProcessId);
+                }
+                packed.Clear(); packed.UnionWith(now); last = still;
+            }
+            catch (Exception e) { App.Log(e); }
+        }
+
         // Memory used by Wisp and all of its web processes, counted the way Task Manager does
         public static long Memory()
         {

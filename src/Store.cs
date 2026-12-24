@@ -20,7 +20,7 @@ namespace Wisp
 
         static readonly Dictionary<string, object> Defaults = new Dictionary<string, object>
         {
-            ["theme"] = "Match Windows", ["accent"] = "Teal", ["layout"] = "Two rows", ["size"] = "Normal", ["marks"] = false, ["homeBtn"] = false, ["darkSites"] = true, ["zoom"] = "100%", ["motion"] = true,
+            ["theme"] = "Match Windows", ["accent"] = "Teal", ["layout"] = "Two rows", ["size"] = "Normal", ["marks"] = true, ["markIcons"] = false, ["homeBtn"] = false, ["darkSites"] = true, ["zoom"] = "100%", ["motion"] = true,
             ["open"] = "Start page", ["pins"] = true, ["clock"] = false, ["clock24"] = false,
             ["engine"] = "Google", ["suggest"] = false, ["fromHistory"] = true,
             ["sleep"] = true, ["sleepAfter"] = "15 minutes", ["sound"] = true, ["nextTo"] = false, ["switchTo"] = false, ["warn"] = true,
@@ -32,7 +32,7 @@ namespace Wisp
         static Dictionary<string, object> values = new Dictionary<string, object>();
         public static event Action<string> Changed;
 
-        public class Mark { public string title { get; set; } public string url { get; set; } }
+        public class Mark { public string title { get; set; } public string url { get; set; } public string folder { get; set; } }
         public class Visit { public string title { get; set; } public string url { get; set; } public long time { get; set; } public int count { get; set; } }
         public class OpenTab { public string title { get; set; } public string url { get; set; } public bool active { get; set; } }
         public class Spot { public double x { get; set; } public double y { get; set; } public double w { get; set; } public double h { get; set; } public bool max { get; set; } }
@@ -107,12 +107,14 @@ namespace Wisp
             if (Marks.RemoveAll(m => m.url == url) == 0) Marks.Add(new Mark { title = title, url = url });
             Later("marks"); Changed?.Invoke("bookmarks");
         }
-        public static void AddMarks(IEnumerable<Mark> more)
+        public static int AddMarks(IEnumerable<Mark> more)
         {
-            var have = new HashSet<string>(Marks.Select(m => m.url));
+            var have = new HashSet<string>(Marks.Select(m => m.url)); var n = Marks.Count;
             foreach (var m in more) if (have.Add(m.url)) Marks.Add(m);
-            Later("marks"); Changed?.Invoke("bookmarks");
+            Later("marks"); Changed?.Invoke("bookmarks"); return Marks.Count - n;
         }
+        public static void Rename(Mark m, string title) { if (string.IsNullOrWhiteSpace(title)) return; m.title = title.Trim(); Later("marks"); Changed?.Invoke("bookmarks"); }
+        public static void RemoveFolder(string f) { Marks.RemoveAll(m => m.folder == f || m.folder?.StartsWith(f + "/", StringComparison.Ordinal) == true); Later("marks"); Changed?.Invoke("bookmarks"); }
         public static void RemoveMark(string url) { Marks.RemoveAll(m => m.url == url); Later("marks"); Changed?.Invoke("bookmarks"); }
 
         public static void Visited(string title, string url)

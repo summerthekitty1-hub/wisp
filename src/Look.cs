@@ -150,17 +150,19 @@ namespace Wisp
             return new Border { Child = g, CornerRadius = new CornerRadius(11), Padding = new Thickness(3), Margin = new Thickness(4, 4, 4, 0) }.Res(Border.BackgroundProperty, "Soft");
         }
 
-        public static bool Ask(Window owner, string title, string text, string yes, string no = "Cancel")
+        public static string AskText(Window owner, string title, string value, string yes) { var box = new TextBox { Text = value, FontSize = 14 }; return Ask(owner, title, null, yes, "Cancel", box) ? box.Text : null; }
+        public static bool Ask(Window owner, string title, string text, string yes, string no = "Cancel", TextBox box = null)
         {
             var w = new Window { Owner = owner, Title = title, Width = 420, SizeToContent = SizeToContent.Height, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, AllowsTransparency = true, Background = Brushes.Transparent, WindowStartupLocation = WindowStartupLocation.CenterOwner, FontFamily = App.Font };
             var body = new StackPanel { Margin = new Thickness(22) };
             var h = Text(title, 18, "Ink", FontWeights.SemiBold); h.TextWrapping = TextWrapping.Wrap; body.Children.Add(h);
-            var p = Text(text, 14, "Muted"); p.TextWrapping = TextWrapping.Wrap; p.LineHeight = 21; p.Margin = new Thickness(0, 10, 0, 20); body.Children.Add(p);
+            var p = Text(text ?? "", 14, "Muted"); p.TextWrapping = TextWrapping.Wrap; p.LineHeight = 21; p.Margin = new Thickness(0, 10, 0, 20); if (box == null) body.Children.Add(p); else { box.SetResourceReference(FrameworkElement.StyleProperty, "Plain"); body.Children.Add(new Border { Height = 42, CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(0, 14, 0, 20), Child = box }.Res(Border.BackgroundProperty, "Soft")); }
             var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
             var ok = Button(Text(yes, 14, "OnAccent"), null, () => w.DialogResult = true, double.NaN, 40); ok.Padding = new Thickness(18, 0, 18, 0); ok.SetResourceReference(Control.BackgroundProperty, "Accent"); ok.IsDefault = true; ok.Margin = new Thickness(8, 0, 0, 0);
             if (no != null) { var c = Button(Text(no), null, () => w.DialogResult = false, double.NaN, 40); c.Padding = new Thickness(18, 0, 18, 0); c.IsCancel = true; c.SetResourceReference(Control.BackgroundProperty, "Soft"); row.Children.Add(c); }
             row.Children.Add(ok); body.Children.Add(row);
             w.Content = new Border { CornerRadius = new CornerRadius(16), BorderThickness = new Thickness(1), Child = body }.Res(Border.BackgroundProperty, "Pop").Res(Border.BorderBrushProperty, "Line");
+            if (box != null) w.Loaded += (s, e) => { box.Focus(); box.SelectAll(); };
             return w.ShowDialog() == true;
         }
     }

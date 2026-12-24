@@ -91,7 +91,7 @@ namespace Wisp
             Grid.SetRow(toolRow, 1); Grid.SetRow(markRow, 2); Grid.SetRow(content, 3);
             foreach (var e in new UIElement[] { topRow, toolRow, markRow, content }) root.Children.Add(e);
             content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); content.ColumnDefinitions.Add(new ColumnDefinition());
-            Grid.SetColumn(Views, 1); Views.Res(Panel.BackgroundProperty, "Page"); content.Children.Add(sideCol); content.Children.Add(Views); Grid.SetColumn(startPage, 1); content.Children.Add(startPage); startPage.Go += q => Navigate(q); startPage.Typing += () => { Warm(); if (startPage.Typed.Trim().Length > 2 && startPage.Typed.IndexOf('.') < 0) Current?.Greet(Finder[0]); }; startPage.Near += u => { Warm(); Current?.Guess(u); };
+            Grid.SetColumn(Views, 1); Views.Res(Panel.BackgroundProperty, "Page"); content.Children.Add(sideCol); content.Children.Add(Views); Grid.SetColumn(startPage, 1); content.Children.Add(startPage); startPage.Go += q => Navigate(q); markRow.SizeChanged += (s, e) => { if (e.WidthChanged) FitBar(); }; startPage.Typing += () => { Warm(); if (startPage.Typed.Trim().Length > 2 && startPage.Typed.IndexOf('.') < 0) Current?.Greet(Finder[0]); }; startPage.Near += u => { Warm(); Current?.Guess(u); };
             toolRow.Res(Border.BackgroundProperty, "Page"); markRow.Res(Border.BackgroundProperty, "Page"); topRow.Background = Brushes.Transparent;
             Content = root;
 
@@ -222,17 +222,20 @@ namespace Wisp
             {
                 var s = Store.Str("sleepAfter"); var minutes = s.StartsWith("1 h") ? 60 : int.Parse(s.Split(' ')[0]);
                 foreach (var t in others) if ((DateTime.UtcNow - t.Left).TotalMinutes >= minutes) await t.Sleep(false);
+                await Engine.Pack();
             }
             // A page needs far more memory to open than to stay open. Ask for the rest back once it has settled, and again later, but only while nobody is using it.
             var now = Current; var capped = int.TryParse(Store.Str("limit").Split(' ')[0], out var most);
             if (capped && now?.Core != null && !now.Loading && (DateTime.UtcNow - now.Opened).TotalSeconds > 6 && (now.Trimmed < now.Opened || (DateTime.UtcNow - now.Trimmed).TotalSeconds > 90 && !now.Playing && Native.IdleSeconds() > 15 && Engine.Memory() > most * 1048576L)) await now.Trim();
-            // Over the limit: let go of the tabs that haven't been used for longest
+            // Over the limit: pause the tabs in the background and let Windows pack their memory away. They stay loaded, so they come back right away.
             if (!int.TryParse(Store.Str("limit").Split(' ')[0], out var limit)) return;
-            foreach (var t in others)
-            {
-                if ((DateTime.UtcNow - t.Left).TotalSeconds < 30 || Engine.Memory() < limit * 1048576L) break;
-                await t.Sleep(true); await Task.Delay(700);
-            }
+            var tight = Native.RamUsed() > 88;
+            if (others.Any(t => !t.Asleep && (DateTime.UtcNow - t.Left).TotalSeconds > 30) && Engine.Memory() > limit * 1048576L)
+                foreach (var t in others) if (!t.Asleep && (DateTime.UtcNow - t.Left).TotalSeconds > 30) await t.Sleep(false);
+            await Engine.Pack();
+            // Too many paused tabs, or a PC that is nearly out of memory: let go of the ones that haven't been used for longest
+            var spare = others.Count(t => t.Asleep) - (tight ? 0 : Math.Max(4, limit / 25));
+            foreach (var t in others) { if (spare <= 0) break; if (!t.Asleep || (DateTime.UtcNow - t.Left).TotalSeconds < 30) continue; await t.Sleep(true); if (t.View == null) spare--; }
         }
 
         // Typing is a sign that a website is next, so the web engine gets a head start
@@ -293,7 +296,7 @@ namespace Wisp
             var b = new Border { Height = Side ? 40 : Store.Str("size") == "Compact" ? 32 : 38, CornerRadius = new CornerRadius(10), Child = g, Opacity = t.Asleep ? .7 : 1, ToolTip = t.Asleep ? t.Title + "\nAsleep to save memory" : t.Title, Margin = new Thickness(0, 0, 0, Side ? 4 : 0) };
             if (on) b.SetResourceReference(Border.BackgroundProperty, "Page"); else b.Background = Brushes.Transparent;
             DispatcherTimer peek = null; b.MouseLeave += (s, e) => peek?.Stop();
-            if (t.Asleep && t.View == null) b.MouseEnter += (s, e) => { peek = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) }; peek.Tick += (o, a) => { peek.Stop(); t.Peek(); }; peek.Start(); };
+            if (t.Asleep) b.MouseEnter += (s, e) => { peek = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) }; peek.Tick += (o, a) => { peek.Stop(); t.Peek(); }; peek.Start(); };
             b.MouseEnter += (s, e) => { x.Visibility = Visibility.Visible; if (!on) b.SetResourceReference(Border.BackgroundProperty, "Hover"); };
             b.MouseLeave += (s, e) => { if (!on) x.Visibility = Visibility.Collapsed; if (!on) b.Background = Brushes.Transparent; };
             AutomationProperties.SetName(b, t.Title); Handle(b, t); return b;
@@ -372,27 +375,13 @@ namespace Wisp
             if (e.Parent is Panel p) p.Children.Remove(e); else if (e.Parent is Decorator d) d.Child = null; else if (e.Parent is ContentControl c) c.Content = null;
         }
 
-        void MarksBar()
-        {
-            markRow.Visibility = Store.On("marks") && Store.Marks.Count > 0 ? Visibility.Visible : Visibility.Collapsed; if (markRow.Visibility != Visibility.Visible) { markRow.Child = null; return; }
-            var s = new StackPanel { Orientation = Orientation.Horizontal, Height = 36, Margin = new Thickness(8, 0, 8, 2) };
-            foreach (var m in Store.Marks.Take(40))
-            {
-                var c = new StackPanel { Orientation = Orientation.Horizontal }; var pic = Pages.SavedIcon(m.url); if (pic != null) c.Children.Add(new Image { Source = pic, Width = 16, Height = 16, Margin = new Thickness(0, 0, 8, 0) });
-                var t = Look.Text(m.title, 13); t.MaxWidth = 150; c.Children.Add(t);
-                var b = Look.Button(c, m.url, () => Current?.Go(m.url), double.NaN, 30); b.Padding = new Thickness(8, 0, 8, 0);
-                b.PreviewMouseDown += (o, e) => { if (e.ChangedButton == MouseButton.Middle) Open(m.url, false, Current); }; s.Children.Add(b);
-            }
-            markRow.Child = s;
-        }
-
         void SettingChanged(string key)
         {
             try
             {
                 if (key == "theme" || key == "accent" || key == "*") { Look.Apply(); Frame(); foreach (var t in Tabs) if (t.View != null) t.View.DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, Look.PageColor.R, Look.PageColor.G, Look.PageColor.B); }
                 if (key == "layout" || key == "size" || key == "homeBtn" || key == "*") { Chrome(); Arrange(); }
-                if (key == "marks" || key == "bookmarks") MarksBar(); if (startPage.IsVisible) startPage.Fill();
+                if (key == "marks" || key == "bookmarks" || key == "markIcons") MarksBar(); if (startPage.IsVisible) startPage.Fill();
                 if (key == "zoom" || key == "*") foreach (var t in Tabs) if (t.Core != null) t.View.ZoomFactor = double.Parse(Store.Str("zoom").TrimEnd('%')) / 100;
                 Engine.Tune(); Update(); Pages.Refresh();
             }
@@ -518,7 +507,7 @@ namespace Wisp
             {
                 var g = new DockPanel(); var n = Look.Text(r[1], 13, "Muted"); n.MaxWidth = 260; n.Margin = new Thickness(16, 0, 0, 0); DockPanel.SetDock(n, Dock.Right); g.Children.Add(n); g.Children.Add(Look.Text(r[0]));
                 var b = new Border { Height = 38, CornerRadius = new CornerRadius(9), Padding = new Thickness(12, 0, 12, 0), Child = g, Background = Brushes.Transparent }; var go = r[2];
-                b.MouseEnter += (s, e) => b.SetResourceReference(Border.BackgroundProperty, "Hover"); b.MouseLeave += (s, e) => b.Background = Brushes.Transparent;
+                b.MouseEnter += async (s, e) => { b.SetResourceReference(Border.BackgroundProperty, "Hover"); await Task.Delay(80); if (b.IsMouseOver && tips.IsOpen) Current?.Guess(go); }; b.MouseLeave += (s, e) => b.Background = Brushes.Transparent;
                 b.PreviewMouseDown += (s, e) => { e.Handled = true; Navigate(go, e.ChangedButton == MouseButton.Middle); }; tipList.Children.Add(b);
             }
             if (tips == null) { tips = Look.Card(addressBox, tipList, 500, false); tips.StaysOpen = true; }
@@ -536,7 +525,7 @@ namespace Wisp
             {
                 e.Handled = true; var n = tipUrls.Count; tipAt = tipAt < 0 ? (e.Key == Key.Down ? Math.Min(1, n - 1) : n - 1) : (tipAt + (e.Key == Key.Down ? 1 : n - 1)) % n;
                 for (var i = 0; i < n; i++) { var b = (Border)tipList.Children[i]; if (i == tipAt) b.SetResourceReference(Border.BackgroundProperty, "Hover"); else b.Background = Brushes.Transparent; }
-                typing = false; address.Text = tipAt == 0 ? typed : tipUrls[tipAt]; address.CaretIndex = address.Text.Length; typing = true;
+                typing = false; address.Text = tipAt == 0 ? typed : tipUrls[tipAt]; address.CaretIndex = address.Text.Length; typing = true; if (tipAt > 0) Current?.Guess(tipUrls[tipAt]);
             }
         }
 
@@ -624,7 +613,7 @@ namespace Wisp
             s.Children.Add(Look.Row("Reload", "", () => Do(() => { if (t.Core != null) t.Core.Reload(); })));
             s.Children.Add(Look.Row("Duplicate", "", () => Do(() => Open(t.Url, true, t))));
             s.Children.Add(Look.Row(t.Muted ? "Unmute" : "Mute", "", () => Do(() => Mute(t))));
-            if (t != Current && !t.Asleep) s.Children.Add(Look.Row("Put to sleep", "", () => Do(async () => await t.Sleep(false))));
+            if (t != Current && !t.Asleep) s.Children.Add(Look.Row("Put to sleep", "", () => Do(async () => { await t.Sleep(false); await Engine.Pack(); })));
             s.Children.Add(Look.Row("Bring back closed tab", "Ctrl+Shift+T", () => Do(Reopen)));
             if (Tabs.Count > 1) s.Children.Add(Look.Row("Close other tabs", "", () => Do(() => CloseMany(Tabs.Where(x => x != t).ToList()))));
             s.Children.Add(Look.Row("Close", "Ctrl+W", () => Do(() => Close(t))));

@@ -22,7 +22,7 @@ namespace Wisp
         static object State() => new
         {
             settings = Store.All(), dark = Look.Dark, isPrivate = Store.Private, version = Store.Version,
-            marks = Store.Marks, logins = Passwords.List.OrderBy(l => l.site.Substring(l.site.IndexOf('/') + 2)).Select(l => new { l.id, site = l.site.Substring(l.site.IndexOf('/') + 2), l.user }), downloads = Downloads.List.Select(d => d.Info()), folder = Store.Str("folder") != "" ? Store.Str("folder") : "Downloads",
+            marks = Store.Marks, browsers = Wisp.Import.Found.Select(b => new { b.id, b.name }), logins = Passwords.List.OrderBy(l => l.site.Substring(l.site.IndexOf('/') + 2)).Select(l => new { l.id, site = l.site.Substring(l.site.IndexOf('/') + 2), l.user }), downloads = Downloads.List.Select(d => d.Info()), folder = Store.Str("folder") != "" ? Store.Str("folder") : "Downloads",
             extensions = Extensions.All.Select(e => new { id = e.Id, name = e.Name, about = e.About, version = e.Version, on = e.Enabled, pinned = e.Pinned, options = e.Options != null, icon = e.Icon != null }),
         };
 
@@ -50,6 +50,7 @@ namespace Wisp
         }
 
         static string Safe(string host) => Regex.Replace(host.ToLowerInvariant(), "[^a-z0-9.-]", "_");
+        public static bool HasIcon(string host) => File.Exists(Path.Combine(IconDir, Safe(host) + ".png"));
         public static ImageSource KeepIcon(string host, Stream png)
         {
             if (png == null) return null;
@@ -84,6 +85,7 @@ namespace Wisp
                     case "default": System.Diagnostics.Process.Start("ms-settings:defaultapps"); break;
                     case "folder": { var d = new System.Windows.Forms.FolderBrowserDialog { Description = "Where should Wisp save files?" }; if (d.ShowDialog() == System.Windows.Forms.DialogResult.OK) Store.Set("folder", d.SelectedPath); break; }
                     case "import": Import(); break;
+                    case "import-from": await ImportFrom(Wisp.Import.Found.FirstOrDefault(b => b.id == S("id"))); break;
                     case "pw-page": win.OpenOwn("passwords"); break;
                     case "pw-import": ImportPasswords(); break;
                     case "pw-remove": Passwords.Remove(S("id")); Refresh(); win.Refocus(); break;
@@ -126,8 +128,23 @@ namespace Wisp
         static void Import()
         {
             var d = new OpenFileDialog { Filter = "Bookmarks file|*.html;*.htm", Title = "Choose the bookmarks file you exported" }; if (d.ShowDialog() != true) return;
-            var found = Regex.Matches(File.ReadAllText(d.FileName), "<A[^>]*HREF=\"(https?://[^\"]+)\"[^>]*>(.*?)</A>", RegexOptions.IgnoreCase).Cast<Match>().Select(m => new Store.Mark { url = System.Net.WebUtility.HtmlDecode(m.Groups[1].Value), title = System.Net.WebUtility.HtmlDecode(Regex.Replace(m.Groups[2].Value, "<.*?>", "")) }).ToList();
-            Store.AddMarks(found); Look.Ask(MainWindow.Me, "Bookmarks imported", found.Count + " bookmarks were found in the file.", "OK", null);
+            var found = Wisp.Import.Html(File.ReadAllText(d.FileName)); Added(found, Store.AddMarks(found), "that file");
+        }
+        static void Added(List<Store.Mark> found, int added, string from)
+        {
+            Look.Ask(MainWindow.Me, found.Count == 0 ? "No bookmarks found" : added == 0 ? "You already have these" : added + (added == 1 ? " bookmark added" : " bookmarks added"), found.Count == 0 ? "There are no bookmarks in " + from + "." : added == 0 ? "Every bookmark in " + from + " is already in Wisp." : (found.Count > added ? found.Count - added + " more were already in Wisp or saved twice. " : "") + "They're on the bookmarks bar and in Bookmarks, in the same folders as before.", "OK", null);
+            Refresh(); MainWindow.Me.Refocus();
+        }
+        // Copies the bookmarks straight from another browser on this PC
+        static async System.Threading.Tasks.Task ImportFrom(Wisp.Import.Source b)
+        {
+            if (b == null) return;
+            try
+            {
+                var found = await System.Threading.Tasks.Task.Run(() => { var m = Wisp.Import.Read(b); try { Wisp.Import.Icons(b, m); } catch (Exception e) { App.Log(e); } return m; });
+                Added(found, Store.AddMarks(found), b.name);
+            }
+            catch (Exception e) { App.Log(e); Look.Ask(MainWindow.Me, "Couldn't read " + b.name + "'s bookmarks", e.Message + " Close " + b.name + " and try again, or export your bookmarks there and use Import file.", "OK", null); }
         }
     }
 }
