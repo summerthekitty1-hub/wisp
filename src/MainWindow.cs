@@ -81,7 +81,7 @@ namespace Wisp
 
             address.SetResourceReference(StyleProperty, "Plain"); AutomationProperties.SetName(address, "Search or type an address");
             hint.IsHitTestVisible = false; hint.Margin = new Thickness(3, 0, 0, 0);
-            address.TextChanged += (s, e) => { hint.Visibility = address.Text == "" ? Visibility.Visible : Visibility.Collapsed; if (typing) { var k = Match(); Suggest(k); if (address.Text != "") Warm(); if (k != null) Finish(k); } };
+            address.TextChanged += (s, e) => { hint.Visibility = address.Text == "" ? Visibility.Visible : Visibility.Collapsed; if (typing) { var k = Match(); Suggest(k); if (address.Text != "") Warm(); if (k != null) Finish(k); if (address.Text.Trim().Length > 2 && address.Text.IndexOf('.') < 0 && address.Text.IndexOf(':') < 0) Current?.Greet(Finder[0]); } };
             address.PreviewMouseLeftButtonDown += (s, e) => { if (!address.IsKeyboardFocusWithin) { address.Focus(); e.Handled = true; } };
             address.GotKeyboardFocus += (s, e) => { CloseCards(); if (Current != null) address.Text = Shown(Current.Url, true); address.SelectAll(); typing = true; was = ""; };
             address.LostKeyboardFocus += (s, e) => { typing = false; HideTips(); ShowAddress(); };
@@ -91,7 +91,7 @@ namespace Wisp
             Grid.SetRow(toolRow, 1); Grid.SetRow(markRow, 2); Grid.SetRow(content, 3);
             foreach (var e in new UIElement[] { topRow, toolRow, markRow, content }) root.Children.Add(e);
             content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); content.ColumnDefinitions.Add(new ColumnDefinition());
-            Grid.SetColumn(Views, 1); Views.Res(Panel.BackgroundProperty, "Page"); content.Children.Add(sideCol); content.Children.Add(Views); Grid.SetColumn(startPage, 1); content.Children.Add(startPage); startPage.Go += q => Navigate(q); startPage.Typing += Warm; startPage.Near += u => { Warm(); Current?.Guess(u); };
+            Grid.SetColumn(Views, 1); Views.Res(Panel.BackgroundProperty, "Page"); content.Children.Add(sideCol); content.Children.Add(Views); Grid.SetColumn(startPage, 1); content.Children.Add(startPage); startPage.Go += q => Navigate(q); startPage.Typing += () => { Warm(); if (startPage.Typed.Trim().Length > 2 && startPage.Typed.IndexOf('.') < 0) Current?.Greet(Finder[0]); }; startPage.Near += u => { Warm(); Current?.Guess(u); };
             toolRow.Res(Border.BackgroundProperty, "Page"); markRow.Res(Border.BackgroundProperty, "Page"); topRow.Background = Brushes.Transparent;
             Content = root;
 

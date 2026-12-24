@@ -26,15 +26,11 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with: { ref: ddecfef421599bf9979078193ce6b5f0f729b659, path: old }
       - shell: pwsh
         run: |
-          Copy-Item bench/Bench.cs old/bench/Bench.cs -Force
           dotnet build Wisp.csproj -c Release -p:SelfTest=true -p:Bench=true -o bnew -v q; if ($LASTEXITCODE) { exit 1 }
-          Push-Location old; dotnet build Wisp.csproj -c Release -p:SelfTest=true -p:Bench=true -o ../bold -v q; Pop-Location
           $env:WISP_MODE = 'keys'
-          foreach ($v in 'bold','bnew') { $env:WISP_TEST = "$pwd\$v.txt"; $p = Start-Process $v/Wisp.exe -PassThru; if (-not $p.WaitForExit(150000)) { 'TIMED OUT' | Add-Content "$v.txt"; Stop-Process -Name Wisp -Force }; Start-Sleep 3; "=== $v"; Get-Content "$v.txt"; Get-Content "$env:TEMP\wisp-selftest\errors.txt" -ErrorAction Ignore }
+          foreach ($v in 'bnew','bnew') { $env:WISP_TEST = "$pwd\$v.txt"; $p = Start-Process $v/Wisp.exe -PassThru; if (-not $p.WaitForExit(150000)) { 'TIMED OUT' | Add-Content "$v.txt"; Stop-Process -Name Wisp -Force }; Start-Sleep 3; "=== $v"; Get-Content "$v.txt"; Get-Content "$env:TEMP\wisp-selftest\errors.txt" -ErrorAction Ignore }
   youtube:
     if: contains(github.event.head_commit.message, 'youtube')
     runs-on: windows-latest

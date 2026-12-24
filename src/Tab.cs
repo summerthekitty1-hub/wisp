@@ -85,6 +85,8 @@ namespace Wisp
             try { await Ready(); if (wanted != url || !Fresh || !OnStart || Core == null || guess == url) return; guess = url; guessDone = guessOk = guessDrawn = false; Place(); Core.IsMuted = true; Core.Navigate(url); }
             catch (Exception e) { guess = null; App.Log(e); }
         }
+        // Opens a connection to the search engine while a search is being typed
+        public void Greet(string search) { if (guess == null && wanted == null) Guess(new Uri(search).GetLeftPart(UriPartial.Authority) + "/robots.txt"); }
         // The guess was right: the page is already open or on its way
         void Adopt(string url)
         {
