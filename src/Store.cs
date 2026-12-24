@@ -27,7 +27,7 @@ namespace Wisp
             ["engine"] = "Google", ["suggest"] = false, ["fromHistory"] = true,
             ["sleep"] = true, ["sleepAfter"] = "15 minutes", ["sound"] = true, ["nextTo"] = false, ["switchTo"] = false, ["warn"] = true,
             ["popups"] = true,
-            ["tracking"] = "Balanced", ["clear"] = false, ["clearCookies"] = false, ["passwords"] = false, ["autofill"] = false, ["camera"] = "Ask", ["location"] = "Block", ["notify"] = "Block",
+            ["tracking"] = "Balanced", ["clear"] = false, ["clearCookies"] = false, ["passwords"] = false, ["fill"] = true, ["autofill"] = false, ["camera"] = "Ask", ["location"] = "Block", ["notify"] = "Block",
             ["early"] = true, ["game"] = true, ["limit"] = "200 MB", ["lean"] = false, ["gpu"] = true, ["showMemory"] = false,
             ["folder"] = "", ["askSave"] = false, ["showDone"] = true,
         };

@@ -39,7 +39,6 @@ namespace Wisp
         readonly Button back, forward, reload, home, star, key, menu, download, puzzle, addExt, min, max, shut;
         readonly StackPanel left = new StackPanel { Orientation = Orientation.Horizontal }, right = new StackPanel { Orientation = Orientation.Horizontal }, pins = new StackPanel { Orientation = Orientation.Horizontal }, captions = new StackPanel { Orientation = Orientation.Horizontal };
         readonly Border addressBox = new Border { CornerRadius = new CornerRadius(10), Height = 36 };
-        readonly DispatcherTimer settler = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) }; bool settling;
         readonly DispatcherTimer sleeper = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
         readonly string[] startLinks;
         readonly List<Popup> cards = new List<Popup>();
@@ -100,9 +99,8 @@ namespace Wisp
             Store.Changed += SettingChanged; Extensions.Changed += () => { ExtensionButtons(); Pages.Refresh(); };
             SystemEvents.UserPreferenceChanged += Theme;
             sleeper.Tick += async (s, e) => await SleepOld(); sleeper.Start();
-            settler.Tick += async (s, e) => { if (settling) return; settling = true; await Engine.Calm(); await Engine.Rest(IsActive ? 0 : (DateTime.UtcNow - away).TotalSeconds); settling = false; }; settler.Start();
             StateChanged += (s, e) => Maximized(); SizeChanged += (s, e) => Edges(); PreviewKeyDown += Keys; ComponentDispatcher.ThreadPreprocessMessage += RawKeys; Loaded += async (s, e) => await Begin(); Closing += Leaving;
-            Deactivated += (s, e) => { away = DateTime.UtcNow; Engine.Rested = false; CloseCards(); Play.Balance(); }; Activated += (s, e) => { WarmSoon(); Play.Balance(); };
+            Deactivated += (s, e) => { away = DateTime.UtcNow; CloseCards(); Play.Balance(); }; Activated += (s, e) => { WarmSoon(); Play.Balance(); };
         }
 
         void Theme(object s, UserPreferenceChangedEventArgs e) { if (e.Category == UserPreferenceCategory.General) Dispatcher.BeginInvoke(new Action(() => { if (Store.Str("theme") == "Match Windows") SettingChanged("theme"); })); }
@@ -152,7 +150,7 @@ namespace Wisp
 #if SELFTEST
             if (Environment.GetEnvironmentVariable("WISP_TEST") is string to && !Store.Private) _ = Check(to);
 #endif
-            await Task.Delay(20000); await Extensions.CheckUpdates(); await Scripts.CheckUpdates();
+            MarkIcons(); await Task.Delay(20000); await Extensions.CheckUpdates(); await Scripts.CheckUpdates();
         }
         public void OpenLinks(string[] links)
         {
@@ -220,24 +218,21 @@ namespace Wisp
         {
             if (Current?.Fresh == true && Current.Core != null && address.Text == "" && startPage.Typed == "" && ((DateTime.UtcNow - warmed).TotalSeconds > 60 || Current.Unwanted)) Current.Unload();
             var others = Tabs.Where(x => x != Current && x.View != null).OrderBy(x => x.Left).ToList();
-            if (!IsActive) Play.Balance();
+            if (!IsActive) Play.Balance(); await Engine.Clean();
             // During a game, tabs nobody sees or hears are paused, and the page in view is left completely alone
-            if (!IsActive && Store.On("game") && Play.Game()) { foreach (var t in others) if (!t.Asleep && !t.Loading && (DateTime.UtcNow - t.Left).TotalSeconds > 30) await t.Sleep(false); await Engine.Pack(); return; }
+            if (!IsActive && Store.On("game") && Play.Game()) { foreach (var t in others) if (!t.Asleep && !t.Loading && (DateTime.UtcNow - t.Left).TotalSeconds > 30) await t.Sleep(false); return; }
             if (Store.On("sleep"))
             {
                 var s = Store.Str("sleepAfter"); var minutes = s.StartsWith("1 h") ? 60 : int.Parse(s.Split(' ')[0]);
                 foreach (var t in others) if ((DateTime.UtcNow - t.Left).TotalMinutes >= minutes) await t.Sleep(false);
-                await Engine.Pack();
+               
             }
-            // A page needs far more memory to open than to stay open. Ask for the rest back once it has settled, and again later, but only while nobody is using it.
-            var now = Current; var capped = int.TryParse(Store.Str("limit").Split(' ')[0], out var most);
-            if (capped && now?.Core != null && !now.Loading && !now.Playing && (DateTime.UtcNow - now.Opened).TotalSeconds > 6 && (now.Trimmed < now.Opened || (DateTime.UtcNow - now.Trimmed).TotalSeconds > 90 && !now.Playing && Native.IdleSeconds() > 15 && Engine.Memory() > most * 1048576L)) await now.Trim();
             // Over the limit: pause the tabs in the background and let Windows pack their memory away. They stay loaded, so they come back right away.
             if (!int.TryParse(Store.Str("limit").Split(' ')[0], out var limit)) return;
             var tight = Native.RamUsed() > 88;
             if (others.Any(t => !t.Asleep && (DateTime.UtcNow - t.Left).TotalSeconds > 30) && Engine.Memory() > limit * 1048576L)
                 foreach (var t in others) if (!t.Asleep && (DateTime.UtcNow - t.Left).TotalSeconds > 30) await t.Sleep(false);
-            await Engine.Pack();
+           
             // Too many paused tabs, or a PC that is nearly out of memory: let go of the ones that haven't been used for longest
             var spare = others.Count(t => t.Asleep) - (tight ? 0 : Math.Max(4, limit / 25));
             foreach (var t in others) { if (spare <= 0) break; if (!t.Asleep || (DateTime.UtcNow - t.Left).TotalSeconds < 30) continue; await t.Sleep(true); if (t.View == null) spare--; }
@@ -438,7 +433,7 @@ namespace Wisp
             }
             Stop();
         }
-        void Stop() { sleeper.Stop(); settler.Stop(); foreach (var t in Tabs) t.Unload(); }
+        void Stop() { sleeper.Stop(); foreach (var t in Tabs) t.Unload(); }
 
         // ---------- address bar ----------
         static readonly Dictionary<string, string[]> Engines = new Dictionary<string, string[]>
@@ -622,7 +617,7 @@ namespace Wisp
             s.Children.Add(Look.Row("Reload", "", () => Do(() => { if (t.Core != null) t.Core.Reload(); })));
             s.Children.Add(Look.Row("Duplicate", "", () => Do(() => Open(t.Url, true, t))));
             s.Children.Add(Look.Row(t.Muted ? "Unmute" : "Mute", "", () => Do(() => Mute(t))));
-            if (t != Current && !t.Asleep) s.Children.Add(Look.Row("Put to sleep", "", () => Do(async () => { await t.Sleep(false); await Engine.Pack(); })));
+            if (t != Current && !t.Asleep) s.Children.Add(Look.Row("Put to sleep", "", () => Do(async () => { await t.Sleep(false); })));
             s.Children.Add(Look.Row("Bring back closed tab", "Ctrl+Shift+T", () => Do(Reopen)));
             if (Tabs.Count > 1) s.Children.Add(Look.Row("Close other tabs", "", () => Do(() => CloseMany(Tabs.Where(x => x != t).ToList()))));
             s.Children.Add(Look.Row("Close", "Ctrl+W", () => Do(() => Close(t))));

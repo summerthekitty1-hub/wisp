@@ -24,7 +24,6 @@ namespace Wisp
             Store.Set("warn", false);
             if (Environment.GetEnvironmentVariable("WISP_MODE") == "game") { try { await Gaming(Say); } catch (Exception e) { Say("Z FAIL " + e); } Process.GetProcessesByName("fakegame").ToList().ForEach(p => p.Kill()); Close(); return; }
             if (Environment.GetEnvironmentVariable("WISP_MODE") == "disk") { try { await Disk(Say); } catch (Exception e) { Say("Z FAIL " + e); } Close(); return; }
-            if (Environment.GetEnvironmentVariable("WISP_MODE") == "calm") { try { await Pauses(Say); } catch (Exception e) { Say("Z FAIL " + e); } Close(); return; }
             if (Environment.GetEnvironmentVariable("WISP_MODE") == "mem") { try { await Weigh(Say, to); } catch (Exception e) { Say("Z FAIL " + e); } Close(); return; }
             if (Environment.GetEnvironmentVariable("WISP_MODE") == "ext") { try { await Exts(Say, to); } catch (Exception e) { Say("Z FAIL " + e); } Close(); return; }
             if (Environment.GetEnvironmentVariable("WISP_MODE") == "smooth") { try { await Smooth(Say); } catch (Exception e) { Say("Z FAIL " + e); } Close(); return; }
@@ -59,9 +58,9 @@ namespace Wisp
             async Task<long> Load(string u) { var w = Stopwatch.StartNew(); Open(u, true, null); var t = Current; while (t.Opened == DateTime.MaxValue && w.ElapsedMilliseconds < 20000) await Task.Delay(5); return w.ElapsedMilliseconds; }
             var probes = new[] { "https://en.wikipedia.org/wiki/Zandvoort", "https://github.com/dotnet/runtime", "https://news.ycombinator.com/", "https://www.reddit.com/" }; var many = new[] { "https://www.youtube.com/", "https://www.bbc.com/", "https://github.com/dotnet/wpf", "https://en.wikipedia.org/wiki/New_York_City", "https://www.cnn.com/", "https://www.theverge.com/" };
             async Task<string> Probe() { var l = ""; foreach (var p in probes) { l += " " + await Load(p); await Task.Delay(700); Close(Current); await Task.Delay(500); } return l; }
-            foreach (var way in new[] { "warm up", "packing", "low only", "nothing", "packing", "low only", "nothing" })
+            foreach (var way in new[] { "warm up", "low", "nothing", "collect", "collect and purge", "low", "nothing", "collect", "collect and purge" })
             {
-                Native.Packing = way == "packing"; Native.Lowering = way != "nothing"; while (Tabs.Count > 1) Close(Current); await Task.Delay(3000);
+                Native.Lowering = way == "low"; Engine.Cleaning = way.StartsWith("collect"); Engine.Purging = way == "collect and purge"; while (Tabs.Count > 1) Close(Current); await Task.Delay(3000);
                 var a = Now(); var few = await Probe(); foreach (var u in many) { await Load(u); await Task.Delay(1500); } var opened = Since(a); var mb1 = Engine.Memory() >> 20;
                 a = Now(); await Task.Delay(45000); var sat = Since(a); var mb2 = Engine.Memory() >> 20; a = Now(); var lot = await Probe(); var probed = Since(a);
                 a = Now(); var sw = ""; foreach (var t in Tabs.Skip(1).ToList()) { var w = Stopwatch.StartNew(); Show(t); await Task.WhenAny(t.Core == null ? Task.Delay(1) : t.Core.CallDevToolsProtocolMethodAsync("Runtime.evaluate", "{\"expression\":\"new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(1))))\",\"awaitPromise\":true}"), Task.Delay(5000)); sw += " " + w.ElapsedMilliseconds; await Task.Delay(1500); }
@@ -69,36 +68,6 @@ namespace Wisp
             }
             say("Z ok   done");
         }
-        // What it feels like right after memory was handed back
-        async Task Pauses(Action<string> say)
-        {
-            Activate(); await Task.Delay(1500); async Task<string> Js(string c) => await Current.Core.ExecuteScriptAsync(c);
-            void Mem(string n) => say("Z weigh " + n + ": " + (Engine.Memory() >> 20) + " MB = own " + (Native.InRam(Process.GetCurrentProcess().Id) >> 20) + string.Concat(Engine.Env.GetProcessInfos().OrderBy(p => p.Kind).Select(p => " " + (Native.InRam(p.ProcessId) >> 20) + p.Kind.ToString().Substring(0, 1))) + " pauses " + Engine.Calms);
-            async Task Settle(string n) { for (var i = 0; i < 1; i++) { await Task.Delay(10000); Mem(n + " " + (i + 1) * 10 + "s"); } }
-            async Task Calmed() { typeof(Engine).GetField("calmed", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).SetValue(null, DateTime.MinValue); var n = Engine.Calms; for (var i = 0; i < 100 && Engine.Calms == n; i++) await Task.Delay(200); await Task.Delay(1500); }
-            async Task Line(string n, int secs) { var w = Stopwatch.StartNew(); var l = ""; var next = 0; while (next <= secs) { if (w.Elapsed.TotalSeconds >= next) { l += " " + next + "s:" + (Engine.Memory() >> 20); next++; } await Task.Delay(50); } say("Z weigh timeline " + n + l + " pauses " + Engine.Calms); }
-            say("Z speed launched " + (int)(DateTime.Now - Process.GetCurrentProcess().StartTime).TotalMilliseconds + "ms ago"); await Line("launch", 14);
-            foreach (var u in new[] { "https://en.wikipedia.org/wiki/Formula_One", "https://www.youtube.com/", "https://www.bbc.com/" }) { keybd_event(0x10, 0, 0, IntPtr.Zero); keybd_event(0x10, 0, 2, IntPtr.Zero); Navigate(u); await Line(u, 25); }
-            for (var i = 0; i < 6; i++) { Engine.Quick = i % 2 == 0; Open(Pages.Start, true, null); await Task.Delay(3000); var mb = Engine.Memory() >> 20; var before = Current.Opened; var w = Stopwatch.StartNew(); Navigate("https://example.com/?" + i); while (Current.Opened == before && w.ElapsedMilliseconds < 9000) await Task.Delay(5); say("Z speed first site, settled early " + Engine.Quick + ", " + mb + " MB: " + w.ElapsedMilliseconds + "ms"); await Task.Delay(400); Close(Current); }
-            Engine.Quick = true; await Settle("start page"); Navigate("https://en.wikipedia.org/wiki/Formula_One"); await Settle("wikipedia"); Navigate("https://www.youtube.com/"); await Settle("youtube");
-            foreach (var u in new[] { "https://github.com/dotnet/wpf", "https://en.wikipedia.org/wiki/Max_Verstappen", "https://en.wikipedia.org/wiki/New_York_City", "https://www.bbc.com/" }) { Open(u, true, null); await Task.Delay(4000); } await Settle("5 tabs"); Show(Tabs[2]); await Task.Delay(9000);
-            var gap = "window.gaps=[];if(!window.on)(l=>{window.on=1;requestAnimationFrame(function f(){const n=performance.now();gaps.push(n-l);l=n;requestAnimationFrame(f)})})(performance.now())"; var read = "(()=>{const g=gaps.slice(1).sort((a,b)=>a-b);return g.length+' frames, slowest '+g[g.length-1].toFixed(0)+'ms, over 20ms '+g.filter(x=>x>20).length})()";
-            async Task Scroll(string n) { await Js(gap); var w = Stopwatch.StartNew(); await Current.Core.CallDevToolsProtocolMethodAsync("Input.synthesizeScrollGesture", "{\"x\":300,\"y\":300,\"yDistance\":-1200,\"speed\":1500,\"gestureSourceType\":\"mouse\"}"); say("Z speed scroll " + n + ": " + await Js(read) + " took " + w.ElapsedMilliseconds + "ms"); }
-            for (var i = 0; i < 3; i++) { await Scroll("normal"); await Calmed(); Mem("before touching"); await Scroll("right after a pause"); Mem("after touching"); }
-            await Js("document.body.insertAdjacentHTML('afterbegin','<input id=i>');i.focus();window.lag=[];addEventListener('keydown',e=>{const t=e.timeStamp;requestAnimationFrame(()=>requestAnimationFrame(()=>lag.push(Math.round(performance.now()-t))))})"); FocusPage(Current); await Task.Delay(1200);
-            for (var i = 0; i < 3; i++) { await Calmed(); await Js("lag.length=0"); for (var k = 0; k < 6; k++) { keybd_event(0x41, 0, 0, IntPtr.Zero); keybd_event(0x41, 0, 2, IntPtr.Zero); await Task.Delay(110); } say("Z speed keys right after a pause: " + await Js("lag.join(' ')")); }
-            for (var i = 0; i < 3; i++) { await Calmed(); var w = Stopwatch.StartNew(); Show(Tabs[i % 2 == 0 ? 3 : 2]); await Current.Core.CallDevToolsProtocolMethodAsync("Runtime.evaluate", "{\"expression\":\"new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(1))))\",\"awaitPromise\":true}"); var a = w.ElapsedMilliseconds; await Task.Delay(3000); await Calmed(); w.Restart(); Open(Pages.Start, true, null); await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Loaded); var b = w.ElapsedMilliseconds; await Task.Delay(700); Close(Current); say("Z speed right after a pause: switch tab " + a + "ms, new tab " + b + "ms"); }
-            var due = typeof(Engine).GetField("calmed", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static); var seen = new TaskCompletionSource<long>(); var press = new Stopwatch(); address.TextChanged += (s, e) => { if (typing) seen.TrySetResult(press.ElapsedMilliseconds); };
-            foreach (var way in new[] { "warm up", "no pause", "all packed", "no pause", "all packed" })
-            {
-                Engine.Own = way != "pages only"; due.SetValue(null, DateTime.UtcNow); Open(Pages.Start, true, null); await Task.Delay(1500); if (way.Contains("a")  && way != "no pause" && way != "warm up") await Calmed(); else { due.SetValue(null, DateTime.UtcNow); await Task.Delay(8000); } due.SetValue(null, DateTime.UtcNow); var mb = Engine.Memory() >> 20; var keys = "";
-                foreach (var k in new byte[] { 0x57, 0x49, 0x4B, 0x49, 0x50 }) { seen = new TaskCompletionSource<long>(); press.Restart(); keybd_event(k, 0, 0, IntPtr.Zero); keybd_event(k, 0, 2, IntPtr.Zero); await Task.WhenAny(seen.Task, Task.Delay(1000)); await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Loaded); keys += " " + press.ElapsedMilliseconds; await Task.Delay(120); }
-                say("Z speed address bar, " + way + ", " + mb + " MB:" + keys); Close(Current); await Task.Delay(600);
-            }
-            Engine.Own = true; Navigate("https://example.com/"); await Task.Delay(5000); await Js("(()=>{const c=document.createElement('canvas');c.width=1280;c.height=720;const g=c.getContext('2d');let n=0;const draw=setInterval(()=>{n++;for(let i=0;i<60;i++){g.fillStyle='hsl('+(n*3+i*6)+' 80% 50%)';g.fillRect((i*137+n*5)%1280,(i*71+n*3)%720,160,90)}},33);const r=new MediaRecorder(c.captureStream(30),{mimeType:'video/webm;codecs=vp8'});const b=[];r.ondataavailable=e=>b.push(e.data);r.onstop=()=>{clearInterval(draw);const v=document.createElement('video');v.muted=v.loop=v.autoplay=true;v.style.width='900px';document.body.prepend(v);v.src=URL.createObjectURL(new Blob(b));v.play()};r.start();setTimeout(()=>r.stop(),12000)})()"); await Task.Delay(17000); await Js(gap);
-            var q = "(()=>{const p=document.querySelector('video').getVideoPlaybackQuality();return p.totalVideoFrames+' frames, dropped '+p.droppedVideoFrames})()"; say("Z video start " + await Js(q)); for (var i = 0; i < 3; i++) await Calmed(); say("Z video after 3 pauses " + await Js(q) + " screen " + await Js(read)); Mem("video playing"); say("Z ok   done");
-        }
-
         async Task Weigh(Action<string> say, string to)
         {
             Activate(); await Task.Delay(1500); long Commit() { long n = Process.GetCurrentProcess().PrivateMemorySize64; foreach (var p in Engine.Env.GetProcessInfos()) try { n += Process.GetProcessById(p.ProcessId).PrivateMemorySize64; } catch { } return n >> 20; }
@@ -117,7 +86,7 @@ namespace Wisp
             say("Z speed github " + await Load("https://github.com/dotnet/wpf") + " bbc " + await Load("https://www.bbc.com/") + " youtube " + await Load("https://www.youtube.com/")); await Task.Delay(20000); Mem("one youtube tab");
             foreach (var u in new[] { "Max_Verstappen", "Web_browser", "Haarlem", "Zandvoort" }) { Open("https://en.wikipedia.org/wiki/" + u, true, null); await Task.Delay(3500); } await Task.Delay(15000); Mem("youtube and 4 wikipedia"); await Task.Delay(30000); Mem("the same 30s later");
             var b2 = Stopwatch.StartNew(); Show(Tabs[0]); await Current.Core.CallDevToolsProtocolMethodAsync("Runtime.evaluate", "{\"expression\":\"new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(1))))\",\"awaitPromise\":true}"); say("Z speed back to youtube " + b2.ElapsedMilliseconds + "ms");
-            WindowState = WindowState.Minimized; await Task.Delay(500); Engine.Rested = false; away = DateTime.UtcNow.AddSeconds(-20); await Engine.Rest(20); await Task.Delay(20000); Mem("another program in front"); WindowState = WindowState.Normal; Activate(); await Task.Delay(3000); Mem("back in front"); say("Z ok   done");
+            WindowState = WindowState.Minimized; await Task.Delay(500); await Task.Delay(20000); Mem("another program in front"); WindowState = WindowState.Normal; Activate(); await Task.Delay(3000); Mem("back in front"); say("Z ok   done");
         }
 
         async Task Exts(Action<string> say, string to)

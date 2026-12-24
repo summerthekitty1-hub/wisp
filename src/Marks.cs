@@ -59,10 +59,19 @@ namespace Wisp
 
         FrameworkElement MarkFace(Store.Mark m)
         {
-            var pic = Pages.SavedIcon(m.url); if (pic != null) return new Image { Source = pic, Width = 16, Height = 16 };
+            var at = Uri.TryCreate(m.url, UriKind.Absolute, out var w) ? w.Host : null; var pic = at != null && Pages.Doubtful(at) ? StartPage.Fetched(at) ?? Pages.SavedIcon(m.url) : Pages.SavedIcon(m.url); if (pic != null) return new Image { Source = pic, Width = 16, Height = 16 };
             var name = Uri.TryCreate(m.url, UriKind.Absolute, out var u) ? u.Host : m.title; if (name.StartsWith("www.")) name = name.Substring(4); if (name == "") name = "?";
             var l = Look.Text(name.Substring(0, 1).ToUpperInvariant(), 10, "Ink", FontWeights.SemiBold); l.Foreground = Brushes.White; l.HorizontalAlignment = HorizontalAlignment.Center;
             return new Border { Width = 16, Height = 16, CornerRadius = new CornerRadius(4), Background = new SolidColorBrush(Look.Hex(new[] { "#A3385F", "#B24A2C", "#2F6BB0", "#6A4FB3", "#1F7A5A" }[name.Sum(c => c) % 5])), Child = l };
+        }
+
+        // Bookmarks without a proper icon get one straight from their site: once, one at a time, and well after the browser has opened
+        async void MarkIcons()
+        {
+            await Task.Delay(6000); if (Store.Private || !Store.On("marks")) return; var got = 0;
+            var hosts = Store.Marks.OrderBy(m => m.folder != null).Where(m => m.url.StartsWith("http")).Select(m => new { m.url, host = Uri.TryCreate(m.url, UriKind.Absolute, out var u) ? u.Host : null }).Where(x => x.host != null).GroupBy(x => x.host).Select(g => g.First()).Where(x => Pages.Doubtful(x.host)).Take(150).ToList();
+            foreach (var x in hosts) { if (await StartPage.FetchOne(x.host, x.url)) { got++; if (got % 4 == 1) MarksBar(); } }
+            if (got > 0) MarksBar();
         }
 
         void Wire(FrameworkElement b, object what)

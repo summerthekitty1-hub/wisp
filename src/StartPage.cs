@@ -115,7 +115,7 @@ namespace Wisp
 
         // ---------- sharp icons ----------
         static string Host(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) ? u.Host : null;
-        static string BigFile(string host) => Path.Combine(Store.Main, "icons", "big-" + Regex.Replace(host, "[^a-z0-9.-]", "_") + ".png");
+        internal static string BigFile(string host) => Path.Combine(Store.Main, "icons", "big-" + Regex.Replace(host, "[^a-z0-9.-]", "_") + ".png");
         static ImageSource Big(string host) => Pages.Picture(BigFile(host), 80) ?? Pages.SavedIcon("https://" + host + "/");
         static int icons; static readonly HashSet<string> tried = new HashSet<string>(); static bool fetching;
         // Asks a site once for its larger icon, the one phones use, and keeps a small copy
@@ -126,12 +126,25 @@ namespace Wisp
             {
                 foreach (var x in Store.Shortcuts.ToList())
                 {
-                    var host = Host(x.url); if (host == null || File.Exists(BigFile(host)) || !tried.Add(host)) continue;
+                    var host = Host(x.url); if (host == null || File.Exists(BigFile(host)) && new FileInfo(BigFile(host)).Length > 0 || !tried.Add(host)) continue;
                     try { var png = await Task.Run(() => Sharp(x.url)); if (png == null) continue; Directory.CreateDirectory(Path.GetDirectoryName(BigFile(host))); File.WriteAllBytes(BigFile(host), png); icons++; } catch { }
                 }
             }
             finally { fetching = false; }
             if (icons != before && IsVisible && moving == null) Fill();
+        }
+        public static ImageSource Fetched(string host) => Pages.Picture(BigFile(host), 32);
+        static bool online;
+        public static async Task<bool> FetchOne(string host, string url)
+        {
+            // An empty file means the site had nothing to give; it is asked again after a week
+            var f = BigFile(host); if (File.Exists(f) && (new FileInfo(f).Length > 0 || (DateTime.UtcNow - File.GetLastWriteTimeUtc(f)).TotalDays < 7) || !tried.Add(host)) return false;
+            try
+            {
+                var png = await Task.Run(() => Sharp(url)); if (png == null && !online) return false; Directory.CreateDirectory(Path.GetDirectoryName(f));
+                File.WriteAllBytes(f, png ?? new byte[0]); if (png != null) online = true; return png != null;
+            }
+            catch (Exception e) { App.Log(e); return false; }
         }
         static async Task<byte[]> Sharp(string url)
         {

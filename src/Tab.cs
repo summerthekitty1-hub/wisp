@@ -37,8 +37,7 @@ namespace Wisp
         void Tell() => Changed?.Invoke(this);
 
         // Sound that stopped a moment ago may only be a quiet part of a call or a stream, and a page that uses the microphone is in one
-        public bool Settled; public DateTime Heard; bool talking, watching;
-        public bool Guessing => guess != null || wanted != null;
+        public DateTime Heard; public bool Cleaned; bool talking, watching;
         public bool InUse => Playing || talking || (DateTime.UtcNow - Heard).TotalMinutes < 10;
         public bool Lively => Playing || talking || Active && watching;
         // Videos without sound count too
@@ -55,7 +54,7 @@ namespace Wisp
             if (View != v) return;
             var c = v.CoreWebView2; var s = c.Settings;
             // The web engine quits when the last website closes, so set it up again each time
-            if (Fresh) Engine.Settle(this); Engine.Tune(); if (!Engine.Started) { Engine.Started = true; LoadExtensions(); }
+            Engine.Tune(); if (!Engine.Started) { Engine.Started = true; LoadExtensions(); }
             v.ZoomFactor = double.Parse(Store.Str("zoom").TrimEnd('%')) / 100;
             s.IsSwipeNavigationEnabled = false; c.IsMuted = Muted;
             c.AddWebResourceRequestedFilter("diglett://*", CoreWebView2WebResourceContext.All);
@@ -86,7 +85,7 @@ namespace Wisp
 
         static async void LoadExtensions() { try { await Extensions.Start(); } catch (Exception e) { App.Log(e); } }
 
-        async void ReadIcon() { var c = Core; var fresh = Host != null && !Pages.HasIcon(Host); try { using (var png = await c.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png)) Icon = Pages.KeepIcon(Host, png); if (fresh && Icon != null && Store.Marks.Any(m => m.url.Contains("//" + Host + "/"))) MainWindow.Me.MarksBar(); } catch { Icon = null; } Tell(); }
+        async void ReadIcon() { var c = Core; if (c == null) return; if (string.IsNullOrEmpty(c.FaviconUri)) { Icon = null; Tell(); return; } var from = asked; var fresh = Host != null && !Pages.HasIcon(Host); try { using (var png = await c.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png)) Icon = Pages.KeepIcon(Host, png, from); if (fresh && Icon != null && Store.Marks.Any(m => m.url.Contains("//" + Host + "/"))) MainWindow.Me.MarksBar(); } catch { Icon = null; } Tell(); }
 
         // Gets a likely page ready while its address is still being typed
         public async void Guess(string url)
@@ -107,7 +106,7 @@ namespace Wisp
         void Adopt(string url)
         {
             Fresh = false; Url = Core.Source.StartsWith("http") ? Core.Source : url; Title = string.IsNullOrWhiteSpace(Core.DocumentTitle) ? Url : Core.DocumentTitle; Icon = Pages.SavedIcon(Url); Loading = !guessDone; Core.IsMuted = Muted;
-            if (guessDone) { Opened = DateTime.UtcNow; Store.Visited(Title, Url); ReadIcon(); }
+            if (guessDone) { Opened = DateTime.UtcNow; Store.Visited(Title, Url); ReadIcon(); var at = nav; Passwords.Watch(this, () => nav == at); }
             Place(); Tell(); if (Active) MainWindow.Me.FocusPage(this);
         }
         // Loads the page behind a link the mouse rests on, so a click opens it from the cache. Only plain links within the same site.
@@ -154,10 +153,12 @@ namespace Wisp
             leaving = false; if (View == v) { Place(); if (!Active && Core != null) Core.MemoryUsageTargetLevel = Native.Lowering ? CoreWebView2MemoryUsageTargetLevel.Low : CoreWebView2MemoryUsageTargetLevel.Normal; }
         }
 
+        string asked;
         public async void Go(string url)
         {
             try
             {
+                asked = Uri.TryCreate(url, UriKind.Absolute, out var to) ? to.Host : null;
                 if (Scripts.IsLink(url)) { Scripts.Install(url); return; }
                 wanted = null; var had = guess; guess = null; if (url != Url) Uncover();
                 if (had != null && had == url && Core != null && (!guessDone || guessOk)) { Adopt(url); return; }
@@ -177,7 +178,7 @@ namespace Wisp
         void Starting(object o, CoreWebView2NavigationStartingEventArgs e)
         {
             if (guess == null && Scripts.IsLink(e.Uri)) { e.Cancel = true; Scripts.Install(e.Uri); return; }
-            Scripts.Commands.GetOrCreateValue(this).Clear(); nav = e.NavigationId; if (guess != null) { if (!e.Uri.StartsWith("http")) e.Cancel = true; return; }
+            Scripts.Commands.GetOrCreateValue(this).Clear(); nav = e.NavigationId; if (e.IsUserInitiated) asked = null; if (guess != null) { if (!e.Uri.StartsWith("http")) e.Cancel = true; return; }
             // Websites can't open Diglett's own pages
             if (e.Uri.StartsWith("diglett:") && !ours && !Internal && e.NavigationKind != CoreWebView2NavigationKind.BackOrForward) { e.Cancel = true; return; }
             ours = false; Loading = true; if (e.NavigationKind != CoreWebView2NavigationKind.Reload) talking = false; Tell();
@@ -191,7 +192,7 @@ namespace Wisp
             if (!e.IsSuccess && tryPlain && Url.StartsWith("https://") && (e.WebErrorStatus == CoreWebView2WebErrorStatus.CannotConnect || e.WebErrorStatus == CoreWebView2WebErrorStatus.ConnectionReset || e.WebErrorStatus == CoreWebView2WebErrorStatus.Timeout || e.WebErrorStatus == CoreWebView2WebErrorStatus.ConnectionAborted))
             { tryPlain = false; Go("http://" + Url.Substring(8)); return; }
             tryPlain = false;
-            if (e.IsSuccess && Url.StartsWith("http")) Store.Visited(Title, Url);
+            if (e.IsSuccess && Url.StartsWith("http")) { Store.Visited(Title, Url); Passwords.Watch(this, () => nav == e.NavigationId); }
             Tell();
         }
 
@@ -228,7 +229,7 @@ namespace Wisp
         public void Hide()
         {
             var worth = Host != null && !Loading && !Asleep && still == null && Core != null && View.IsVisible && Store.Str("limit") != "No limit" && (MainWindow.Me.Tabs.Count(t => t.View != null) > 6 || Native.RamUsed() > 85) && (DateTime.UtcNow - shown).TotalSeconds > 2 && MainWindow.Me.WindowState != WindowState.Minimized;
-            Settled = false; Left = DateTime.UtcNow; if (still != null) { MainWindow.Me.Views.Children.Remove(still); still = null; Place(); }
+            Cleaned = false; Left = DateTime.UtcNow; if (still != null) { MainWindow.Me.Views.Children.Remove(still); still = null; Place(); }
             if (Fresh) Unload(); else if (worth) Picture(); else if (View != null) { Place(); View.Visibility = Visibility.Hidden; if (Core != null) Core.MemoryUsageTargetLevel = Native.Lowering ? CoreWebView2MemoryUsageTargetLevel.Low : CoreWebView2MemoryUsageTargetLevel.Normal; }
         }
 
@@ -253,15 +254,7 @@ namespace Wisp
             catch (Exception e) { App.Log(e); }
         }
 
-        // Asks the page to hand back memory it isn't using right now
-        public DateTime Opened = DateTime.MaxValue, Trimmed; public bool Trimming;
-        public async Task Trim()
-        {
-            if (Core == null || Trimming || Loading) return; Trimming = true; Trimmed = DateTime.UtcNow;
-            try { Core.MemoryUsageTargetLevel = Native.Lowering ? CoreWebView2MemoryUsageTargetLevel.Low : CoreWebView2MemoryUsageTargetLevel.Normal; await Task.Delay(1500); if (Active && Core != null && MainWindow.Me.WindowState != WindowState.Minimized) Core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Normal; }
-            catch { }
-            finally { Trimming = false; }
-        }
+        public DateTime Opened = DateTime.MaxValue;
 
         // Pointing at a tab that was let go of starts loading it, so it is nearly ready by the click
         public void Peek() { try { if (Core?.IsSuspended == true) { Core.Resume(); Asleep = false; Left = DateTime.UtcNow; Tell(); return; } } catch { } if (View == null && Asleep && !OnStart) { Asleep = false; Left = DateTime.UtcNow; again = shot != null; Go(Url); } }
@@ -320,8 +313,7 @@ namespace Wisp
         [System.Runtime.InteropServices.DllImport("psapi.dll")] static extern bool GetProcessMemoryInfo(IntPtr h, ref Counters c, int size);
         [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern IntPtr OpenProcess(int access, bool inherit, int id);
         [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
-        [System.Runtime.InteropServices.DllImport("psapi.dll")] static extern bool EmptyWorkingSet(IntPtr h);
-        public static bool Packing, Lowering = true; public static void Pack(int id) { if (!Packing) return; var h = OpenProcess(0x1100, false, id); if (h == IntPtr.Zero) return; EmptyWorkingSet(h); CloseHandle(h); }
+        public static bool Lowering = true;
         [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] struct Ram { public int Size, Load; public ulong A, B, C, D, E, F, G; }
         [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx(ref Ram r);
         public static int RamUsed() { var r = new Ram { Size = 64 }; return GlobalMemoryStatusEx(ref r) ? r.Load : 0; }

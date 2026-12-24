@@ -27,6 +27,7 @@
     <Reference Include="System.IO.Compression" />
     <Reference Include="System.IO.Compression.FileSystem" />
     <EmbeddedResource Include="pages\*.html" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="pages\suffixes.gz" LogicalName="suffixes.gz" />
     <Resource Include="diglett.ico" />
     <Compile Remove="bench\**;old\**;ubol\**" />
     <Compile Remove="src\SelfTest.cs" Condition="'$(Bench)'=='true'" />

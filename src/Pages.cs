@@ -51,11 +51,20 @@ namespace Wisp
 
         static string Safe(string host) => Regex.Replace(host.ToLowerInvariant(), "[^a-z0-9.-]", "_");
         public static bool HasIcon(string host) => File.Exists(Path.Combine(IconDir, Safe(host) + ".png"));
-        public static ImageSource KeepIcon(string host, Stream png)
+        // Icons without any color may be the blank globe that older versions saved for sites whose icon wasn't there yet
+        static readonly Dictionary<string, bool> gray = new Dictionary<string, bool>();
+        public static bool Doubtful(string host)
+        {
+            if (!HasIcon(host)) return true; if (gray.TryGetValue(host, out var known)) return known; var is_ = true;
+            try { var b = new FormatConvertedBitmap((BitmapSource)Picture(Path.Combine(IconDir, Safe(host) + ".png")), System.Windows.Media.PixelFormats.Bgra32, null, 0); var px = new byte[b.PixelWidth * b.PixelHeight * 4]; b.CopyPixels(px, b.PixelWidth * 4, 0); for (var i = 0; i < px.Length && is_; i += 4) if (px[i + 3] > 40 && Math.Max(px[i], Math.Max(px[i + 1], px[i + 2])) - Math.Min(px[i], Math.Min(px[i + 1], px[i + 2])) > 24) is_ = false; } catch { }
+            return gray[host] = is_;
+        }
+        // "also" is the address that led here, such as a short link in a bookmark
+        public static ImageSource KeepIcon(string host, Stream png, string also = null)
         {
             if (png == null) return null;
             var m = new MemoryStream(); png.CopyTo(m); if (m.Length == 0) return null;
-            if (host != null) try { Directory.CreateDirectory(IconDir); File.WriteAllBytes(Path.Combine(IconDir, Safe(host) + ".png"), m.ToArray()); } catch { }
+            if (host != null) try { Directory.CreateDirectory(IconDir); var to = Path.Combine(IconDir, Safe(host) + ".png"); if (!File.Exists(to) || new FileInfo(to).Length != m.Length) { File.WriteAllBytes(to, m.ToArray()); gray.Remove(host); } if (also != null && also != host && !HasIcon(also)) File.WriteAllBytes(Path.Combine(IconDir, Safe(also) + ".png"), m.ToArray()); } catch { }
             m.Position = 0; return Picture(m);
         }
         static ImageSource Picture(Stream s, int size = 32) { try { var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelWidth = size; b.StreamSource = s; b.EndInit(); b.Freeze(); return b; } catch { return null; } }
