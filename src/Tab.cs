@@ -132,9 +132,12 @@ namespace Wisp
             catch (Exception e) { App.Log(e); }
         }
         void Uncover() { again = false; if (still == null) return; MainWindow.Me.Views.Children.Remove(still); still = null; Place(); }
+        // Some sign-in pages never finish loading, so their boxes get filled after a moment anyway
+        async void Slow(ulong at) { await Task.Delay(2500); if (Loading && nav == at && Core != null && guess == null) Passwords.Watch(this, () => nav == at); }
         async void Drawn(object o, CoreWebView2DOMContentLoadedEventArgs e)
         {
             if (guess != null) return;
+            Slow(e.NavigationId);
             if (unsaid && e.NavigationId == nav) { await Task.Delay(50); Said(); }
             if (!again || Core == null) return; var c = Core;
             try
