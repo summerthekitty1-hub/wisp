@@ -29,7 +29,7 @@ namespace Wisp
         async Task Check(string to)
         {
             dir = to; Directory.CreateDirectory(dir); Left = Top = 0; Width = 1000; Height = 720; Topmost = false; Activate();
-            await Until("engine", () => Engine.Started && Engine.Profile != null); Say("webview " + Engine.Env.BrowserVersionString);
+            await engine; Say("webview " + Engine.Env.BrowserVersionString);
             Store.Set("theme", "Light"); await Snap("start");
             address.Focus(); await Task.Delay(300); address.Text = "wisp test"; typing = true; Suggest(); await Snap("typing"); HideTips();
             await Try("web", async () =>
