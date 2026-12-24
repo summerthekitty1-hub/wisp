@@ -325,7 +325,7 @@ namespace Wisp
         public static void PlaceAt(IntPtr h, Box b) => SetWindowPos(h, IntPtr.Zero, b.L, b.T, b.R - b.L, b.B - b.T, 0x334);
         [System.Runtime.InteropServices.ComImport, System.Runtime.InteropServices.Guid("602D4995-B13A-429b-A66E-1935E44F4317"), System.Runtime.InteropServices.InterfaceType(System.Runtime.InteropServices.ComInterfaceType.InterfaceIsIUnknown)]
         interface ITaskbar { void HrInit(); void AddTab(IntPtr h); void DeleteTab(IntPtr h); void ActivateTab(IntPtr h); void SetActiveAlt(IntPtr h); void MarkFullscreenWindow(IntPtr h, [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)] bool on); }
-        static ITaskbar bar; static readonly HashSet<IntPtr> untitled = new HashSet<IntPtr>(); [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int i, int v);
+        static ITaskbar bar; static readonly System.Collections.Generic.HashSet<IntPtr> untitled = new System.Collections.Generic.HashSet<IntPtr>(); [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int i, int v);
         // Full screen: square corners, no border, and the taskbar steps back
         public static void Bare(IntPtr h, bool on)
         {
