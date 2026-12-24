@@ -49,6 +49,19 @@ jobs:
         run: |
           cd pics; git init -q -b results-${{ github.ref_name }}; git add -A; git -c user.name=wisp -c user.email=wisp@users.noreply.github.com commit -qm "Lab pictures"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" results-${{ github.ref_name }}
+  cpu:
+    if: contains(github.event.head_commit.message, 'cpu')
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: |
+          dotnet build Diglett.csproj -c Release -p:SelfTest=true -p:Bench=true -o bnew -v q; if ($LASTEXITCODE) { exit 1 }
+          New-Item -ItemType Directory pics -Force | Out-Null; $env:WISP_MODE = 'cpu'; $env:WISP_TEST = "$pwd\pics\log.txt"
+          $p = Start-Process bnew/Diglett.exe -PassThru; if (-not $p.WaitForExit(1100000)) { 'TIMED OUT' | Add-Content pics/log.txt; Stop-Process -Name Diglett -Force }
+          Copy-Item "$env:TEMP\wisp-selftest\errors.txt" pics/errors.txt -ErrorAction Ignore
+          "=== tabs"; Get-Content pics/log.txt; Get-Content pics/errors.txt -ErrorAction Ignore
   disk:
     if: contains(github.event.head_commit.message, 'disk')
     runs-on: windows-latest
