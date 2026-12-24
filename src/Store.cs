@@ -48,6 +48,7 @@ namespace Wisp
             values = Read<Dictionary<string, object>>("settings.json", Main) ?? values;
             Marks = Read<List<Mark>>("bookmarks.json", Main) ?? Marks;
             if (!Private) History = Read<List<Visit>>("history.json", Main) ?? History;
+            Passwords.Load();
             saver = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
             saver.Tick += (s, e) => Flush(true);
         }

@@ -36,7 +36,7 @@ namespace Wisp
         readonly StackPanel sideTabs = new StackPanel();
         readonly TextBox address = new TextBox { FontSize = 14 };
         readonly TextBlock hint = Look.Text("Search or type an address", 14, "Muted");
-        readonly Button back, forward, reload, home, star, menu, download, puzzle, addExt, min, max, shut;
+        readonly Button back, forward, reload, home, star, key, menu, download, puzzle, addExt, min, max, shut;
         readonly StackPanel left = new StackPanel { Orientation = Orientation.Horizontal }, right = new StackPanel { Orientation = Orientation.Horizontal }, pins = new StackPanel { Orientation = Orientation.Horizontal }, captions = new StackPanel { Orientation = Orientation.Horizontal };
         readonly Border addressBox = new Border { CornerRadius = new CornerRadius(10), Height = 36 };
         readonly DispatcherTimer sleeper = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
@@ -66,6 +66,7 @@ namespace Wisp
             reload = Look.Button(Look.Icon(I.Reload), "Reload (Ctrl+R)", Reload);
             home = Look.Button(Look.Icon(I.Home), "Start page", () => Current?.Go(Pages.Start));
             star = Look.Button(Look.Icon(I.Star, 16), "Bookmark this page (Ctrl+D)", Star, 30, 30);
+            key = Look.Button(Look.Icon(I.Key, 17), "Fill in a saved login", LoginCard, 30, 30); key.Visibility = Visibility.Collapsed;
             puzzle = Look.Button(Look.Icon(I.Puzzle), "Extensions", ExtensionsCard);
             download = Look.Button(Look.Icon(I.Down), "Downloads (Ctrl+J)", () => OpenOwn("downloads")); download.Visibility = Visibility.Collapsed;
             menu = Look.Button(Look.Icon(I.Menu), "Menu", MenuCard);
@@ -98,7 +99,7 @@ namespace Wisp
             Store.Changed += SettingChanged; Extensions.Changed += () => { ExtensionButtons(); Pages.Refresh(); };
             SystemEvents.UserPreferenceChanged += Theme;
             sleeper.Tick += async (s, e) => await SleepOld(); sleeper.Start();
-            StateChanged += (s, e) => Maximized(); SizeChanged += (s, e) => Edges(); PreviewKeyDown += Keys; Loaded += async (s, e) => await Begin(); Closing += Leaving;
+            StateChanged += (s, e) => Maximized(); SizeChanged += (s, e) => Edges(); PreviewKeyDown += Keys; ComponentDispatcher.ThreadPreprocessMessage += RawKeys; Loaded += async (s, e) => await Begin(); Closing += Leaving;
             Deactivated += (s, e) => CloseCards();
         }
 
@@ -176,7 +177,7 @@ namespace Wisp
         {
             for (var i = 0; i < 20 && t.View == null; i++) await Task.Delay(50);
             if (t != Current || t.View == null || !IsActive) return;
-            Native.SetFocus(new WindowInteropHelper(this).Handle); t.View.Focus();
+            Native.SetFocus(new WindowInteropHelper(this).Handle); Keyboard.ClearFocus(); t.View.Focus();
         }
         // Web pages keep the real keyboard focus for a moment while they open or hide, so take it back until it sticks
         async void FocusAddress()
@@ -192,7 +193,7 @@ namespace Wisp
             var old = Current; Current = t; if (old != null && old != t) old.Hide();
             CloseCards(); if (t.View != null || t.Asleep) t.Wake();
             typing = false; Draw(); Update();
-            if (t.View != null || t.Asleep) { if (t.Url.StartsWith(Pages.Start)) FocusAddress(); else FocusPage(t); }
+            if (t.OnStart) FocusAddress(); else if (t.View != null || t.Asleep) FocusPage(t);
         }
 
         public void Close(Tab t)
@@ -279,6 +280,8 @@ namespace Wisp
             g.Children.Add(Look.Text(t.Internal && t.Url.StartsWith(Pages.Start) ? "New tab" : t.Title));
             var b = new Border { Height = Side ? 40 : Store.Str("size") == "Compact" ? 32 : 38, CornerRadius = new CornerRadius(10), Child = g, Opacity = t.Asleep ? .7 : 1, ToolTip = t.Asleep ? t.Title + "\nAsleep to save memory" : t.Title, Margin = new Thickness(0, 0, 0, Side ? 4 : 0) };
             if (on) b.SetResourceReference(Border.BackgroundProperty, "Page"); else b.Background = Brushes.Transparent;
+            DispatcherTimer peek = null; b.MouseLeave += (s, e) => peek?.Stop();
+            if (t.Asleep && t.View == null) b.MouseEnter += (s, e) => { peek = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) }; peek.Tick += (o, a) => { peek.Stop(); t.Peek(); }; peek.Start(); };
             b.MouseEnter += (s, e) => { x.Visibility = Visibility.Visible; if (!on) b.SetResourceReference(Border.BackgroundProperty, "Hover"); };
             b.MouseLeave += (s, e) => { if (!on) x.Visibility = Visibility.Collapsed; if (!on) b.Background = Brushes.Transparent; };
             AutomationProperties.SetName(b, t.Title); Handle(b, t); return b;
@@ -326,9 +329,9 @@ namespace Wisp
         void Arrange()
         {
             var small = Store.Str("size") == "Compact"; double h1 = small ? 42 : 50, h2 = small ? 42 : 48;
-            foreach (var e in new FrameworkElement[] { left, right, captions, addressBox, strip, sideTabs, star, address, hint }) Free(e);
+            foreach (var e in new FrameworkElement[] { left, right, captions, addressBox, strip, sideTabs, star, key, address, hint }) Free(e);
             strip.Children.Clear(); sideTabs.Children.Clear(); drawn.Clear(); barTab = null; plus = null;
-            var box = new DockPanel { Margin = new Thickness(12, 0, 3, 0) }; DockPanel.SetDock(star, Dock.Right); box.Children.Add(star); var mid = new Grid(); mid.Children.Add(hint); mid.Children.Add(address); box.Children.Add(mid); addressBox.Child = box;
+            var box = new DockPanel { Margin = new Thickness(12, 0, 3, 0) }; DockPanel.SetDock(star, Dock.Right); DockPanel.SetDock(key, Dock.Right); box.Children.Add(star); box.Children.Add(key); var mid = new Grid(); mid.Children.Add(hint); mid.Children.Add(address); box.Children.Add(mid); addressBox.Child = box;
             addressBox.Height = small ? 32 : Bar ? 38 : 36; addressBox.SetResourceReference(Border.BackgroundProperty, Bar || Side ? "Field" : "Soft"); WindowChrome.SetIsHitTestVisibleInChrome(addressBox, true);
             var top = new DockPanel { Height = h1, LastChildFill = true }; DockPanel.SetDock(captions, Dock.Right); top.Children.Add(captions);
             if (Store.Private) { var p = Look.Text("Private", 13, "Accent", FontWeights.SemiBold); p.Margin = new Thickness(16, 0, 8, 0); DockPanel.SetDock(p, Dock.Left); top.Children.Add(p); }
@@ -390,6 +393,7 @@ namespace Wisp
             try { back.IsEnabled = c?.CanGoBack == true; forward.IsEnabled = c?.CanGoForward == true; } catch { }
             var icon = t?.Loading == true ? I.Stop : I.Reload; if (!Equals(reload.Tag, icon)) { reload.Tag = icon; reload.Content = Look.Icon(icon); }
             if (!address.IsKeyboardFocusWithin) ShowAddress();
+            key.Visibility = t != null && !t.Internal && Passwords.For(t.Url).Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             startPage.Visibility = t != null && t.OnStart ? Visibility.Visible : Visibility.Collapsed;
             var marked = t != null && Store.IsMarked(t.Url); star.Visibility = t == null || t.Internal ? Visibility.Collapsed : Visibility.Visible;
             star.SetResourceReference(ForegroundProperty, marked ? "Accent" : "Muted"); if (((Viewbox)star.Content).Child is Canvas cv && cv.Children[0] is System.Windows.Shapes.Path sp) { if (marked) sp.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "Accent"); else sp.Fill = null; }
@@ -501,7 +505,7 @@ namespace Wisp
         void AddressKey(object s, KeyEventArgs e)
         {
             var open = tips?.IsOpen == true;
-            if (e.Key == Key.Enter || e.SystemKey == Key.Enter) { e.Handled = true; Navigate(open && tipAt > 0 ? tipUrls[tipAt] : address.Text, Keyboard.Modifiers == ModifierKeys.Alt); }
+            if (e.Key == Key.Enter || e.SystemKey == Key.Enter) { e.Handled = true; Navigate(open && tipAt > 0 ? tipUrls[tipAt] : address.Text, Native.Held == ModifierKeys.Alt); }
             else if (e.Key == Key.Escape) { e.Handled = true; if (open) HideTips(); else { ShowAddress(); Current?.View?.Focus(); } }
             else if (open && (e.Key == Key.Down || e.Key == Key.Up))
             {
@@ -512,7 +516,14 @@ namespace Wisp
         }
 
         // ---------- keys ----------
-        void Keys(object s, KeyEventArgs e)
+        void Keys(object s, KeyEventArgs e) { if (Shortcut(e.Key == Key.System ? e.SystemKey : e.Key, e.IsRepeat)) e.Handled = true; }
+        // Catches shortcuts even when nothing in the window has the focus, such as right after a tab closed
+        void RawKeys(ref MSG m, ref bool handled)
+        {
+            if (handled || m.message != 0x100 && m.message != 0x104 || !IsActive || m.hwnd != new WindowInteropHelper(this).Handle) return;
+            if (Shortcut(KeyInterop.KeyFromVirtualKey((int)m.wParam), ((long)m.lParam & 0x40000000) != 0)) handled = true;
+        }
+        bool Shortcut(Key k, bool again)
         {
             var c = Keyboard.Modifiers.HasFlag(ModifierKeys.Control); var sh = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift); var alt = Keyboard.Modifiers.HasFlag(ModifierKeys.Alt); var k = e.Key == Key.System ? e.SystemKey : e.Key;
             Action a = null;
@@ -535,7 +546,7 @@ namespace Wisp
             else if (k == Key.F6) a = FocusAddress;
             else if (k == Key.F11) a = () => FullScreen(!full);
             else if (k == Key.Escape && cards.Any(p => p.IsOpen)) a = CloseCards;
-            if (a == null) return; e.Handled = true; if (!e.IsRepeat || k == Key.Tab) Dispatcher.BeginInvoke(a);
+            if (a == null) return false; if (!again || k == Key.Tab) Dispatcher.BeginInvoke(a); return true;
         }
 
         public void OpenOwn(string page)
@@ -546,6 +557,7 @@ namespace Wisp
         void NewPrivate() { CloseCards(); try { Process.Start(Path.Combine(Store.AppDir, "Wisp.exe"), "--private"); } catch (Exception e) { App.Log(e); } }
 
         // ---------- cards ----------
+        public void Refocus() { Update(); }
         public void CloseCards() { foreach (var p in cards) p.IsOpen = false; cards.Clear(); }
         DateTime shutAt; object shutFor;
         Popup Pop(FrameworkElement at, UIElement body, double width, bool right = true)
@@ -568,6 +580,17 @@ namespace Wisp
             if (Store.On("showMemory")) { var m = Look.Row("Memory in use", (Engine.Memory() / 1048576).ToString("N0", CultureInfo.CurrentCulture) + " MB", () => { }); m.IsHitTestVisible = false; s.Children.Add(m); }
             s.Children.Add(Look.Choice(new[] { "Light", "Dark", "Match Windows" }, Store.Str("theme"), v => Do(() => Store.Set("theme", v))));
             Pop(menu, s, 330);
+        }
+
+        void LoginCard()
+        {
+            var t = Current; if (t == null) return; var s = new StackPanel(); var head = Look.Text("Fill in a login", 14, "Ink", FontWeights.SemiBold); head.Margin = new Thickness(12, 10, 12, 6); s.Children.Add(head);
+            foreach (var l in Passwords.For(t.Url).Take(8)) s.Children.Add(Look.Row(l.user == "" ? "(no username)" : l.user, "", () => Do(async () =>
+            {
+                var ok = false; try { ok = await Passwords.Fill(t, l.id); } catch (Exception e) { App.Log(e); }
+                if (!ok) Look.Ask(this, "No login boxes here", "Open the site's sign-in page first, then click the key again.", "OK", null); else FocusPage(t);
+            })));
+            s.Children.Add(Look.Row("Manage passwords", "", () => Do(() => OpenOwn("passwords")))); Pop(key, s, 300);
         }
 
         void TabCard(FrameworkElement at, Tab t)

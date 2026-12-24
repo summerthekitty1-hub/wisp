@@ -1,16 +1,39 @@
-name: Measure memory
+name: Lab
 on:
   push: { branches: [lab] }
-permissions: { contents: write }
+permissions: { contents: read }
 jobs:
-  lab:
+  keys:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: ddecfef421599bf9979078193ce6b5f0f729b659, path: old }
+      - shell: pwsh
+        run: |
+          Copy-Item bench/Bench.cs old/bench/Bench.cs -Force
+          dotnet build Wisp.csproj -c Release -p:SelfTest=true -p:Bench=true -o bnew -v q; if ($LASTEXITCODE) { exit 1 }
+          Push-Location old; dotnet build Wisp.csproj -c Release -p:SelfTest=true -p:Bench=true -o ../bold -v q; Pop-Location
+          $env:WISP_MODE = 'keys'
+          foreach ($v in 'bold','bnew') { $env:WISP_TEST = "$pwd\$v.txt"; $p = Start-Process $v/Wisp.exe -PassThru; if (-not $p.WaitForExit(150000)) { 'TIMED OUT' | Add-Content "$v.txt"; Stop-Process -Name Wisp -Force }; Start-Sleep 3; "=== $v"; Get-Content "$v.txt"; Get-Content "$env:TEMP\wisp-selftest\errors.txt" -ErrorAction Ignore }
+  youtube:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { n: plain, f: ' ' }
+          - { n: lowend, f: '--enable-low-end-device-mode' }
+          - { n: size, f: '--js-flags=--optimize-for-size' }
+          - { n: semi, f: '"--js-flags=--optimize-for-size --max-semi-space-size=1"' }
+          - { n: both, f: '--enable-low-end-device-mode "--js-flags=--optimize-for-size --max-semi-space-size=1"' }
+          - { n: lite, f: '--enable-low-end-device-mode --js-flags=--lite-mode' }
     steps:
       - uses: actions/checkout@v4
       - shell: pwsh
+        env: { WISP_FLAGS: "${{ matrix.f }}" }
         run: |
-          dotnet build Wisp.csproj -c Release -p:SelfTest=true -p:Bench=true -o bnew; if ($LASTEXITCODE) { exit 1 }
-          New-Item -ItemType Directory shots -Force | Out-Null
-          $sets = [ordered]@{ plain=' '; nospare='--disable-features=SpareRendererForSitePerProcess'; lowend='--disable-features=SpareRendererForSitePerProcess --enable-low-end-device-mode'; limit='--disable-features=SpareRendererForSitePerProcess --enable-low-end-device-mode --renderer-process-limit=2' }
-          foreach ($k in $sets.Keys) { $env:WISP_FLAGS = $sets[$k]; $env:WISP_TEST = "$pwd\\shots\\$k.txt"; $p = Start-Process bnew/Wisp.exe -PassThru; if (-not $p.WaitForExit(330000)) { 'TIMED OUT' | Add-Content "shots/$k.txt"; Stop-Process -Name Wisp -Force }; Start-Sleep 4; "=== $k"; Get-Content "shots/$k.txt"; Get-Content "$env:TEMP\\wisp-selftest\\errors.txt" -ErrorAction Ignore }
+          dotnet build Wisp.csproj -c Release -p:SelfTest=true -p:Bench=true -o bnew -v q; if ($LASTEXITCODE) { exit 1 }
+          foreach ($i in 1,2) { $env:WISP_TEST = "$pwd\y$i.txt"; $p = Start-Process bnew/Wisp.exe -PassThru; if (-not $p.WaitForExit(240000)) { 'TIMED OUT' | Add-Content "y$i.txt"; Stop-Process -Name Wisp -Force }; Start-Sleep 3; "=== ${{ matrix.n }} $i"; Get-Content "y$i.txt"; Get-Content "$env:TEMP\wisp-selftest\errors.txt" -ErrorAction Ignore }

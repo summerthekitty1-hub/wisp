@@ -106,7 +106,7 @@ namespace Wisp
             var wait = e.GetDeferral();
             try
             {
-                var quiet = (Keyboard.Modifiers.HasFlag(ModifierKeys.Control) || Native.MiddleClicked()) && !Store.On("switchTo") && !Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
+                var quiet = (Native.Held.HasFlag(ModifierKeys.Control) || Native.MiddleClicked()) && !Store.On("switchTo") && !Native.Held.HasFlag(ModifierKeys.Shift);
                 var t = MainWindow.Me.Open(null, !quiet, this); t.Url = e.Uri; t.Title = e.Uri;
                 await t.Ready(); e.NewWindow = t.Core;
             }
@@ -130,7 +130,7 @@ namespace Wisp
         public void Hide()
         {
             Left = DateTime.UtcNow;
-            if (Fresh) Unload(); else if (View != null) View.Visibility = Visibility.Hidden;
+            if (Fresh) Unload(); else if (View != null) { View.Visibility = Visibility.Hidden; if (Core != null) Core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low; }
         }
 
         public async void Wake()
@@ -140,11 +140,14 @@ namespace Wisp
                 if (View == null) { making = null; var url = Url; Asleep = false; Go(url); if (View != null) View.Visibility = Visibility.Visible; return; }
                 if (!Fresh) View.Visibility = Visibility.Visible;
                 await Ready();
-                if (Core != null && Core.IsSuspended) Core.Resume();
+                if (Core != null) { if (Core.IsSuspended) Core.Resume(); Core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Normal; }
                 Asleep = false; Tell();
             }
             catch (Exception e) { App.Log(e); }
         }
+
+        // Pointing at a tab that was let go of starts loading it, so it is nearly ready by the click
+        public void Peek() { if (View == null && Asleep && !OnStart) { Asleep = false; Left = DateTime.UtcNow; Go(Url); } }
 
         // Pauses the page. "unload" lets go of it completely; it loads again when the tab is opened.
         public async Task Sleep(bool unload)
@@ -173,6 +176,8 @@ namespace Wisp
     static class Native
     {
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern short GetAsyncKeyState(int k);
+        // Read straight from the keyboard. Keys held while the focus jumps between a page and the window can get lost otherwise.
+        public static ModifierKeys Held => (GetAsyncKeyState(0x11) < 0 ? ModifierKeys.Control : 0) | (GetAsyncKeyState(0x10) < 0 ? ModifierKeys.Shift : 0) | (GetAsyncKeyState(0x12) < 0 ? ModifierKeys.Alt : 0);
         public static bool MiddleClicked() => GetAsyncKeyState(4) != 0;
         [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern IntPtr SetFocus(IntPtr h);
         [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern IntPtr GetFocus();

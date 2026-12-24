@@ -22,7 +22,7 @@ namespace Wisp
         static object State() => new
         {
             settings = Store.All(), dark = Look.Dark, isPrivate = Store.Private, version = Store.Version,
-            marks = Store.Marks, downloads = Downloads.List.Select(d => d.Info()), folder = Store.Str("folder") != "" ? Store.Str("folder") : "Downloads",
+            marks = Store.Marks, logins = Passwords.List.OrderBy(l => l.site.Substring(l.site.IndexOf('/') + 2)).Select(l => new { l.id, site = l.site.Substring(l.site.IndexOf('/') + 2), l.user }), downloads = Downloads.List.Select(d => d.Info()), folder = Store.Str("folder") != "" ? Store.Str("folder") : "Downloads",
             extensions = Extensions.All.Select(e => new { id = e.Id, name = e.Name, about = e.About, version = e.Version, on = e.Enabled, pinned = e.Pinned, options = e.Options != null, icon = e.Icon != null }),
         };
 
@@ -84,6 +84,10 @@ namespace Wisp
                     case "default": System.Diagnostics.Process.Start("ms-settings:defaultapps"); break;
                     case "folder": { var d = new System.Windows.Forms.FolderBrowserDialog { Description = "Where should Wisp save files?" }; if (d.ShowDialog() == System.Windows.Forms.DialogResult.OK) Store.Set("folder", d.SelectedPath); break; }
                     case "import": Import(); break;
+                    case "pw-page": win.OpenOwn("passwords"); break;
+                    case "pw-import": ImportPasswords(); break;
+                    case "pw-remove": Passwords.Remove(S("id")); Refresh(); win.Refocus(); break;
+                    case "pw-clear": if (Look.Ask(win, "Delete all saved logins?", "This removes every login you imported into Wisp. It can't be undone. Your other browsers keep theirs.", "Delete all")) { Passwords.Clear(); Refresh(); win.Refocus(); } break;
                     case "unmark": Store.RemoveMark(S("url")); break;
                     case "clear": if (Look.Ask(win, "Clear browsing data?", "This deletes your history, cookies and saved website files. You'll be signed out of websites. It can't be undone.", "Clear data")) { await Clear(true, true); } break;
                     case "history": { var q = (S("q") ?? "").ToLowerInvariant(); var hit = Store.History.Where(h => q == "" || h.title.ToLowerInvariant().Contains(q) || h.url.ToLowerInvariant().Contains(q)).Take(300); t.Core?.PostWebMessageAsJson(Store.Json.Serialize(new { history = hit })); break; }
@@ -107,6 +111,15 @@ namespace Wisp
             if (cookies) k |= CoreWebView2BrowsingDataKinds.Cookies | CoreWebView2BrowsingDataKinds.LocalStorage | CoreWebView2BrowsingDataKinds.IndexedDb | CoreWebView2BrowsingDataKinds.CacheStorage | CoreWebView2BrowsingDataKinds.ServiceWorkers;
             if (k != 0 && Engine.Profile != null) await Engine.Profile.ClearBrowsingDataAsync(k);
             Refresh();
+        }
+
+        static void ImportPasswords()
+        {
+            var win = MainWindow.Me; var d = new OpenFileDialog { Filter = "Passwords file|*.csv", Title = "Choose the passwords file you exported" }; if (d.ShowDialog() != true) return;
+            int n, skipped; try { n = Passwords.Import(d.FileName, out skipped); } catch (Exception e) { Look.Ask(win, "Couldn't import that file", e.Message, "OK", null); return; }
+            Refresh(); win.Refocus();
+            if (Look.Ask(win, n + " logins imported", (skipped > 0 ? skipped + " entries were skipped, such as app logins. " : "") + "The file you picked has all your passwords in plain text, so anyone who opens it can read them. Delete it now?", "Delete the file", "Keep it"))
+                try { File.Delete(d.FileName); } catch { Look.Ask(win, "Couldn't delete the file", "Please delete it yourself: " + d.FileName, "OK", null); }
         }
 
         // Every browser can export bookmarks to the same kind of .html file
