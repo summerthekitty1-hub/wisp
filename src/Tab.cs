@@ -170,16 +170,14 @@ namespace Wisp
         [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern IntPtr GetFocus();
         [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] public struct Box { public int L, T, R, B; }
         [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] struct Screen { public int Size; public Box All, Work; public int Flags; }
-        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h, out Box b);
-        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int MapWindowPoints(IntPtr a, IntPtr b, ref Box p, int n);
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, int f);
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr m, ref Screen s);
         // How far a maximized window hangs over the edges of its screen
-        public static Thickness Overhang(IntPtr h, double scale)
+        public static Thickness Overhang(IntPtr h, FrameworkElement e, double scale)
         {
-            var s = new Screen { Size = System.Runtime.InteropServices.Marshal.SizeOf(typeof(Screen)) }; if (!GetClientRect(h, out var c) || !GetMonitorInfo(MonitorFromWindow(h, 2), ref s)) return new Thickness();
-            MapWindowPoints(h, IntPtr.Zero, ref c, 2); double Over(int n) => Math.Max(0, Math.Min(n, 20)) / scale;
-            return new Thickness(Over(s.Work.L - c.L), Over(s.Work.T - c.T), Over(c.R - s.Work.R), Over(c.B - s.Work.B));
+            var s = new Screen { Size = System.Runtime.InteropServices.Marshal.SizeOf(typeof(Screen)) }; if (e.ActualWidth < 1 || !GetMonitorInfo(MonitorFromWindow(h, 2), ref s)) return e.Margin;
+            Point a = e.PointToScreen(new Point()), b = e.PointToScreen(new Point(e.ActualWidth, e.ActualHeight)); double Fix(double now, double over) => Math.Max(0, Math.Min(24, now + Math.Round(over) / scale));
+            return new Thickness(Fix(e.Margin.Left, s.Work.L - a.X), Fix(e.Margin.Top, s.Work.T - a.Y), Fix(e.Margin.Right, b.X - s.Work.R), Fix(e.Margin.Bottom, b.Y - s.Work.B));
         }
         [System.Runtime.InteropServices.DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int s);
     }

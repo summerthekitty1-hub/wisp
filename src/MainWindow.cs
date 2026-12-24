@@ -118,9 +118,9 @@ namespace Wisp
         async void Edges()
         {
             // Windows settles a maximized window's size in a few steps
-            foreach (var wait in new[] { 1, 120, 500 })
+            foreach (var wait in new[] { 1, 100, 150, 400 })
             {
-                await Task.Delay(wait); var m = WindowState == WindowState.Maximized && !full ? Native.Overhang(new WindowInteropHelper(this).Handle, VisualTreeHelper.GetDpi(this).DpiScaleX) : new Thickness();
+                await Task.Delay(wait); var m = WindowState == WindowState.Maximized && !full ? Native.Overhang(new WindowInteropHelper(this).Handle, root, VisualTreeHelper.GetDpi(this).DpiScaleX) : new Thickness();
                 if (root.Margin != m) root.Margin = m;
             }
         }
