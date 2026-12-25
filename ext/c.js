@@ -1,0 +1,1 @@
+document.documentElement.dataset.probe='yes';chrome.runtime.sendMessage('x').then(r=>document.documentElement.dataset.bg=r);

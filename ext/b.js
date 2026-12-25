@@ -1,0 +1,1 @@
+chrome.runtime.onMessage.addListener((m,s,r)=>{r('hi '+(s.tab&&s.tab.id));});
