@@ -142,6 +142,10 @@ namespace Wisp
 
         async Task Weigh(Action<string> say, string to)
         {
+            { Activate(); await Task.Delay(1500); async Task<double> Time(Action a) { var w = Stopwatch.StartNew(); a(); await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle); return w.Elapsed.TotalMilliseconds; }
+              var ms = new List<string>(); for (var i = 0; i < 12; i++) { shutFor = null; ms.Add((await Time(MenuCard)).ToString("0")); await Task.Delay(150); CloseCards(); await Task.Delay(150); } say("Z speed menu opens ms: " + string.Join(" ", ms));
+              ms.Clear(); for (var i = 0; i < 12; i++) { ms.Add((await Time(() => Open(Pages.Start, true, null))).ToString("0")); await Task.Delay(250); } say("Z speed new tab ms: " + string.Join(" ", ms)); ms.Clear(); while (Tabs.Count > 1) { ms.Add((await Time(() => Close(Current))).ToString("0")); await Task.Delay(100); } say("Z speed close tab ms: " + string.Join(" ", ms)); say("Z weigh own window " + (Native.InRam(Process.GetCurrentProcess().Id) >> 20) + " MB"); }
+
             Activate(); await Task.Delay(1500); long Commit() { long n = Process.GetCurrentProcess().PrivateMemorySize64; foreach (var p in Engine.Env.GetProcessInfos()) try { n += Process.GetProcessById(p.ProcessId).PrivateMemorySize64; } catch { } return n >> 20; }
             void Mem(string n) => say("Z weigh " + n + ": " + (Engine.Memory() >> 20) + " MB, reserved " + (Current.Core == null ? 0 : Commit()) + " = own " + (Native.InRam(Process.GetCurrentProcess().Id) >> 20) + (Current.Core == null ? "" : string.Concat(Engine.Env.GetProcessInfos().OrderBy(p => p.Kind).Select(p => " " + (Native.InRam(p.ProcessId) >> 20) + p.Kind.ToString().Substring(0, 1)))));
             async Task<long> Load(string u) { Warm(); await Current.Ready(); var d = new TaskCompletionSource<bool>(); EventHandler<CoreWebView2DOMContentLoadedEventArgs> f = (s, e) => d.TrySetResult(true); Current.Core.DOMContentLoaded += f; var w = Stopwatch.StartNew(); Navigate(u); await Task.WhenAny(d.Task, Task.Delay(15000)); Current.Core.DOMContentLoaded -= f; return w.ElapsedMilliseconds; }
