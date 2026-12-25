@@ -83,13 +83,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { n: longbase, f: ' ' }
-          - { n: longsemi1, f: '--mse-video-buffer-size-limit-mb=64 "--js-flags=--max-semi-space-size=1"' }
-          - { n: longsemi2, f: '--mse-video-buffer-size-limit-mb=64 "--js-flags=--max-semi-space-size=2"' }
-          - { n: longsemi4, f: '--mse-video-buffer-size-limit-mb=64 "--js-flags=--max-semi-space-size=4"' }
-          - { n: longsizeonly, f: '--mse-video-buffer-size-limit-mb=64 "--js-flags=--optimize-for-size"' }
-          - { n: longsize2, f: '--mse-video-buffer-size-limit-mb=64 "--js-flags=--optimize-for-size --max-semi-space-size=2"' }
-          - { n: longsemi2small, f: '--mse-video-buffer-size-limit-mb=24 --mse-audio-buffer-size-limit-mb=4 "--js-flags=--max-semi-space-size=2"' }
+          - { n: longa, f: ' ' }
+          - { n: longb, f: ' ' }
+          - { n: longold, f: '--mse-video-buffer-size-limit-mb=64' }
     steps:
       - uses: actions/checkout@v4
       - shell: pwsh
