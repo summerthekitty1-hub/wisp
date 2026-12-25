@@ -128,13 +128,13 @@ namespace Wisp
         {
             var card = new Border { Width = width, Padding = new Thickness(7), CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(1), Child = content }.Res(Border.BackgroundProperty, "Pop").Res(Border.BorderBrushProperty, "Line");
             var p = new Popup { AllowsTransparency = true, StaysOpen = false, PlacementTarget = target, Placement = PlacementMode.Custom, Child = card, PopupAnimation = PopupAnimation.None };
-            TextElement.SetFontFamily(card, App.Font); TextElement.SetFontSize(card, 13);
+            TextElement.SetFontFamily(card, App.Font); TextElement.SetFontSize(card, 12);
             p.CustomPopupPlacementCallback = (pop, tgt, off) => { var k = pop.Width / width; return new[] { new CustomPopupPlacement(new Point(right ? tgt.Width - pop.Width - nudge * k : 0, up ? -pop.Height - 6 * k : tgt.Height), PopupPrimaryAxis.Horizontal) }; };
             return p;
         }
 
         public static FrameworkElement Rule() => new Border { Height = 1, Margin = new Thickness(1, 4, 1, 4) }.Res(Border.BackgroundProperty, "Line");
-        public const double RowSize = 13;
+        public const double RowSize = 12;
         // A row that opens more of the same menu
         public static Button Deeper(string name, Action click) { var b = Row(name, "", click); var g = (Grid)b.Content; var i = Icon(Icons.Next, 15); Grid.SetColumn(i, 1); i.Margin = new Thickness(8, 0, -3, 0); g.Children.Add(i); return b; }
         public static Button Row(string name, string note, Action click)

@@ -36,8 +36,8 @@ namespace Wisp
         readonly Border topRow = new Border(), toolRow = new Border(), markRow = new Border(), sideCol = new Border();
         readonly TabStrip strip = new TabStrip();
         readonly StackPanel sideTabs = new StackPanel();
-        readonly TextBox address = new TextBox { FontSize = 13.5 };
-        readonly TextBlock hint = Look.Text("", 13.5, "Muted");
+        readonly TextBox address = new TextBox { FontSize = 14 };
+        readonly TextBlock hint = Look.Text("", 14, "Muted");
         readonly Button back, forward, reload, home, star, key, stream, menu, download, puzzle, addExt, min, max, shut, chip, sheets;
         readonly StackPanel left = new StackPanel { Orientation = Orientation.Horizontal }, right = new StackPanel { Orientation = Orientation.Horizontal }, pins = new StackPanel { Orientation = Orientation.Horizontal }, captions = new StackPanel { Orientation = Orientation.Horizontal };
         readonly Border addressBox = new Border { CornerRadius = new CornerRadius(16), Height = 32, BorderThickness = new Thickness(1) };
@@ -86,10 +86,10 @@ namespace Wisp
 
             address.SetResourceReference(StyleProperty, "Plain"); AutomationProperties.SetName(address, "Search or enter address");
             hint.IsHitTestVisible = false; hint.Margin = new Thickness(2, 0, 0, 0);
-            address.TextChanged += (s, e) => { hint.Visibility = address.Text == "" ? Visibility.Visible : Visibility.Collapsed; if (typing) { var k = Match(); Suggest(k); if (address.Text != "") Warm(); if (k != null) Finish(k); if (address.Text.Trim().Length > 2 && address.Text.IndexOf('.') < 0 && address.Text.IndexOf(':') < 0) Current?.Greet(Finder[0]); } };
+            address.TextChanged += (s, e) => { Ring(); hint.Visibility = address.Text == "" ? Visibility.Visible : Visibility.Collapsed; if (typing) { var k = Match(); Suggest(k); if (address.Text != "") Warm(); if (k != null) Finish(k); if (address.Text.Trim().Length > 2 && address.Text.IndexOf('.') < 0 && address.Text.IndexOf(':') < 0) Current?.Greet(Finder[0]); } };
             address.PreviewMouseLeftButtonDown += (s, e) => { if (!address.IsKeyboardFocusWithin) { address.Focus(); e.Handled = true; } };
-            address.GotKeyboardFocus += (s, e) => { CloseCards(); addressBox.SetResourceReference(Border.BorderBrushProperty, "Accent"); if (Current != null) address.Text = Shown(Current.Url, true); address.SelectAll(); typing = true; was = ""; };
-            address.LostKeyboardFocus += (s, e) => { addressBox.SetResourceReference(Border.BorderBrushProperty, "FieldLine"); typing = false; HideTips(); ShowAddress(); };
+            address.GotKeyboardFocus += (s, e) => { CloseCards(); if (Current != null) address.Text = Shown(Current.Url, true); Ring(); address.SelectAll(); typing = true; was = ""; };
+            address.LostKeyboardFocus += (s, e) => { ring = false; addressBox.SetResourceReference(Border.BorderBrushProperty, "FieldLine"); typing = false; HideTips(); ShowAddress(); };
             address.PreviewKeyDown += AddressKey;
 
             for (var i = 0; i < 4; i++) root.RowDefinitions.Add(new RowDefinition { Height = i == 3 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
@@ -97,7 +97,7 @@ namespace Wisp
             foreach (var e in new UIElement[] { topRow, toolRow, markRow, content }) root.Children.Add(e);
             content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); content.ColumnDefinitions.Add(new ColumnDefinition());
             Grid.SetColumn(Views, 1); Views.Res(Panel.BackgroundProperty, "Page"); content.Children.Add(sideCol); content.Children.Add(Views); Grid.SetColumn(startPage, 1); content.Children.Add(startPage); startPage.Go += q => Navigate(q); markRow.SizeChanged += (s, e) => { if (e.WidthChanged) FitBar(); }; startPage.Typing += () => { Warm(); if (startPage.Typed.Trim().Length > 2 && startPage.Typed.IndexOf('.') < 0) Current?.Greet(Finder[0]); }; startPage.Near += u => { Warm(); Current?.Guess(u); };
-            toolRow.Res(Border.BackgroundProperty, "Tool").Res(Border.BorderBrushProperty, "Edge"); markRow.Res(Border.BackgroundProperty, "Tool").Res(Border.BorderBrushProperty, "Edge"); markRow.BorderThickness = new Thickness(0, 0, 0, 1); topRow.Background = Brushes.Transparent; topRow.Res(Border.BorderBrushProperty, "Edge"); addressBox.Res(Border.BorderBrushProperty, "FieldLine"); sideCol.Res(Border.BackgroundProperty, "Tool");
+            toolRow.Res(Border.BackgroundProperty, "Tool").Res(Border.BorderBrushProperty, "Edge"); markRow.Res(Border.BackgroundProperty, "Tool").Res(Border.BorderBrushProperty, "Edge"); markRow.BorderThickness = new Thickness(0, 0, 0, 1); topRow.Background = Brushes.Transparent; topRow.Res(Border.BorderBrushProperty, "Edge"); addressBox.Res(Border.BorderBrushProperty, "FieldLine"); sideCol.Res(Border.BackgroundProperty, "Page");
             Content = root;
 
             Chrome(); Arrange(); ExtensionButtons();
@@ -108,6 +108,8 @@ namespace Wisp
             Deactivated += (s, e) => { away = DateTime.UtcNow; CloseCards(); Play.Balance(); }; Activated += (s, e) => { Me = this; WarmSoon(); Play.Balance(); };
         }
 
+        // An outline while you type; a new tab that just waits stays quiet
+        bool ring; void Ring() { var on = address.IsKeyboardFocusWithin && (address.Text != "" || Current?.OnStart != true); if (on == ring) return; ring = on; addressBox.SetResourceReference(Border.BorderBrushProperty, on ? "Accent" : "FieldLine"); }
         static Button Tool(string icon, string name, Action click) => Look.Button(Look.Icon(icon, 17), name, click, 36, 36, "Round");
         // The address bar keeps some room on both sides that grows with the window
         void FitAddress() { if (Bar) return; var m = Side ? 8 : Math.Max(6, Math.Min(118, ActualWidth * .092 - 118)); addressBox.Margin = new Thickness(m, 0, m, 0); }

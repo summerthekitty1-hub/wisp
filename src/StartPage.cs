@@ -30,6 +30,12 @@ namespace Wisp
         public event Action<string> Go, Near; public event Action Typing;
         public string Typed => box.Text;
 
+        // The icon file holds several sizes
+        static ImageSource Sharpest()
+        {
+            var d = BitmapDecoder.Create(new Uri("pack://application:,,,/Diglett;component/diglett.ico"), BitmapCreateOptions.None, BitmapCacheOption.OnLoad); BitmapSource f = d.Frames.OrderBy(x => x.PixelWidth >= 124 ? x.PixelWidth : 9999 - x.PixelWidth).First(); if (f.PixelWidth > 130) f = new CachedBitmap(new TransformedBitmap(f, new ScaleTransform(124.0 / f.PixelWidth, 124.0 / f.PixelHeight)), BitmapCreateOptions.None, BitmapCacheOption.OnLoad); f.Freeze(); return f;
+        }
+
         public StartPage()
         {
             this.Res(BackgroundProperty, "Page"); Visibility = Visibility.Collapsed;
@@ -47,7 +53,7 @@ namespace Wisp
             area.MouseEnter += (s, e) => ShowPlus(); area.MouseLeave += (s, e) => ShowPlus();
             if (Store.Private) { var t = Look.Text("Diglett forgets this window\u2019s history, cookies and logins when you close it. Files you download stay, and websites and your internet provider can still see what you visit.", 14, "Muted"); t.TextWrapping = TextWrapping.Wrap; t.TextAlignment = TextAlignment.Center; t.MaxWidth = 380; t.LineHeight = 21; t.Margin = new Thickness(0, 34, 0, 0); all.Children.Add(t); }
             Children.Add(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Content = all, Focusable = false });
-            var pic = new Image { Source = new BitmapImage(new Uri("pack://application:,,,/Diglett;component/diglett.ico")) { }, Width = 62, Height = 62 }; RenderOptions.SetBitmapScalingMode(pic, BitmapScalingMode.HighQuality); logo.Children.Add(pic); var name = Look.Text("Diglett", 31, "Ink", FontWeights.SemiBold); name.Margin = new Thickness(14, 0, 0, 3); logo.Children.Add(name); Children.Add(logo);
+            var pic = new Image { Source = Sharpest(), Width = 62, Height = 62 }; RenderOptions.SetBitmapScalingMode(pic, BitmapScalingMode.HighQuality); logo.Children.Add(pic); var name = Look.Text("Diglett", 31, "Ink", FontWeights.SemiBold); name.Margin = new Thickness(14, 0, 0, 3); logo.Children.Add(name); Children.Add(logo);
             pen = Look.Button(Look.Icon(Look.Icons.Pen, 16), "Customize this page", Customize, 36, 36, "Round"); pen.HorizontalAlignment = HorizontalAlignment.Right; pen.VerticalAlignment = VerticalAlignment.Bottom; pen.Margin = new Thickness(0, 0, 19, 19); pen.SetResourceReference(Control.BackgroundProperty, "Accent"); pen.SetResourceReference(Control.ForegroundProperty, "OnAccent"); pen.IsTabStop = false; if (!Store.Private) Children.Add(pen);
             tick.Tick += (s, e) => Time();
             IsVisibleChanged += (s, e) => { if (IsVisible) { box.Text = ""; Fill(); } else { tick.Stop(); Forget(); } };
