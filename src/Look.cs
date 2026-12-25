@@ -73,6 +73,17 @@ namespace Wisp
     <Trigger Property='IsEnabled' Value='False'><Setter TargetName='h' Property='Opacity' Value='.35'/></Trigger>
    </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
  </Style>
+ <Style x:Key='Full' TargetType='Button' BasedOn='{{StaticResource Flat}}'>
+  <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='Button'>
+   <Border Background='Transparent'><Border x:Name='h' CornerRadius='16' Margin='2' BorderThickness='2' BorderBrush='Transparent' Background='{{TemplateBinding Background}}'>
+    <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/></Border></Border>
+   <ControlTemplate.Triggers>
+    <Trigger Property='IsMouseOver' Value='True'><Setter TargetName='h' Property='Opacity' Value='.85'/></Trigger>
+    <Trigger Property='Tag' Value='open'><Setter TargetName='h' Property='Opacity' Value='.85'/></Trigger>
+    <Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='h' Property='BorderBrush' Value='{{DynamicResource Accent}}'/></Trigger>
+    <Trigger Property='IsEnabled' Value='False'><Setter TargetName='h' Property='Opacity' Value='.35'/></Trigger>
+   </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+ </Style>
  <Style x:Key='Bare' TargetType='Button' BasedOn='{{StaticResource Flat}}'>
   <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='Button'><Border x:Name='h' CornerRadius='10' BorderThickness='2' BorderBrush='Transparent' Background='Transparent' Padding='{{TemplateBinding Padding}}'><ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Top'/></Border>
    <ControlTemplate.Triggers><Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='h' Property='BorderBrush' Value='{{DynamicResource Accent}}'/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
@@ -150,7 +161,7 @@ namespace Wisp
             var knob = new Border { Width = 16, Height = 16, CornerRadius = new CornerRadius(8), HorizontalAlignment = on ? HorizontalAlignment.Right : HorizontalAlignment.Left, Margin = new Thickness(3) };
             if (on) knob.SetResourceReference(Border.BackgroundProperty, "OnAccent"); else knob.Background = Brushes.White;
             var track = new Border { Width = 38, Height = 22, CornerRadius = new CornerRadius(11), Child = knob };
-            if (on) track.SetResourceReference(Border.BackgroundProperty, "Accent"); else track.Background = new SolidColorBrush(Hex(Dark ? "#55646C" : "#7C8E97"));
+            if (on) track.SetResourceReference(Border.BackgroundProperty, "Accent"); else track.Background = new SolidColorBrush(Hex(Dark ? "#5B5B66" : "#8F8F9D"));
             var g = new Grid(); g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             g.Children.Add(Text(name, RowSize)); Grid.SetColumn(track, 1); g.Children.Add(track);
             var b = Button(g, null, () => flip(!on), double.NaN, 38); AutomationProperties.SetName(b, name + (on ? ", on" : ", off"));
