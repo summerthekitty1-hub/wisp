@@ -87,6 +87,21 @@ namespace Wisp
             }
             Navigate("https://www.twitch.tv/directory/all"); await Task.Delay(15000); var link = await Js("[...document.querySelectorAll('a[data-a-target=\"preview-card-image-link\"],article a')].map(a=>a.href).find(h=>/twitch\\.tv\\/[a-z0-9_]+$/i.test(h))||''"); link = link.Trim('"'); say("Z load channel " + link);
             var way = Environment.GetEnvironmentVariable("WISP_WAY") ?? ""; var name = link == "" ? "monstercat" : link.Substring(link.LastIndexOf('/') + 1); var purge = way.Contains("purge"); var first = Current; Open(way.Contains("player") ? "https://player.twitch.tv/?channel=" + name + "&enableExtensions=false&muted=false&parent=twitch.tv&player=popout&volume=0.5" : "https://www.twitch.tv/" + name, true, null); Close(first);
+            if (way.StartsWith("long"))
+            {
+                await Task.Delay(8000); try { await Current.Core.ExecuteScriptAsync("document.querySelector('[data-a-target=content-classification-gate-overlay-start-watching-button]')?.click()"); } catch { }
+                await Task.Delay(12000); if (way.Contains("full")) await Current.Core.CallDevToolsProtocolMethodAsync("Runtime.evaluate", "{\"expression\":\"document.querySelector('.video-player__container,.video-player,video').requestFullscreen()\",\"userGesture\":true}");
+                await Mem("minute 0"); var most = 0L; var sum = 0L; var n = 0;
+                for (var i = 1; i <= 13; i++)
+                {
+                    for (var k = 0; k < 12; k++) { await Task.Delay(5000); var m = Engine.Memory() >> 20; most = Math.Max(most, m); if (i > 3) { sum += m; n++; } }
+                    await Mem("minute " + i); var t = Stopwatch.StartNew();
+                    if (way.Contains("gc")) await Task.WhenAny(Current.Core.CallDevToolsProtocolMethodAsync("HeapProfiler.collectGarbage", "{}"), Task.Delay(4000));
+                    if (way.Contains("press")) await Task.WhenAny(Current.Core.CallDevToolsProtocolMethodAsync("Memory.simulatePressureNotification", "{\"level\":\"critical\"}"), Task.Delay(4000));
+                    if (way.Contains("gc") || way.Contains("press")) { var ms = t.ElapsedMilliseconds; await Task.Delay(3000); say("Z load cleaned in " + ms + "ms, now " + (Engine.Memory() >> 20) + " MB"); }
+                }
+                say("Z weigh RESULT " + way + ": average " + sum / n + " MB, most " + most + " MB, screen " + SystemParameters.PrimaryScreenWidth + "x" + SystemParameters.PrimaryScreenHeight); say("Z load title " + Current.Title); say("Z ok   done"); return;
+            }
             async Task Cdp(string m, string a) { await Task.WhenAny(Current.Core.CallDevToolsProtocolMethodAsync(m, a), Task.Delay(4000)); await Task.Delay(4000); }
             async Task Tidy() { if (!purge) return; await Cdp("HeapProfiler.collectGarbage", "{}"); await Cdp("Memory.simulatePressureNotification", "{\"level\":\"critical\"}"); }
             await Task.Delay(30000); await Mem("30s"); await Tidy(); await Mem("40s"); await Task.Delay(50000); await Mem("90s"); await Task.Delay(60000); await Mem("150s"); await Tidy(); await Task.Delay(30000); await Mem("190s"); await Frames2(); 

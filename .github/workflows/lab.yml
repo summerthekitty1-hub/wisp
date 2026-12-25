@@ -83,13 +83,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { n: page, f: ' ' }
+          - { n: long, f: ' ' }
+          - { n: longgc, f: ' ' }
+          - { n: longgcpress, f: ' ' }
+          - { n: longsize, f: '--mse-video-buffer-size-limit-mb=64 "--js-flags=--optimize-for-size --max-semi-space-size=2"' }
+          - { n: longsmall, f: '--mse-video-buffer-size-limit-mb=24 --mse-audio-buffer-size-limit-mb=4 --disable-features=SpareRendererForSitePerProcess' }
+          - { n: longpress, f: ' ' }
     steps:
       - uses: actions/checkout@v4
       - shell: pwsh
         run: |
           dotnet build Frostfox.csproj -c Release -p:SelfTest=true -p:Bench=true -o bnew -v q; if ($LASTEXITCODE) { exit 1 }
-          New-Item -ItemType Directory pics -Force | Out-Null; $env:WISP_FLAGS = '${{ matrix.f }}'; $env:WISP_MODE = 'twitch'; $env:WISP_WAY = '${{ matrix.n }}'; $env:WISP_TEST = "$pwd\pics\log.txt"
+          New-Item -ItemType Directory pics -Force | Out-Null; $env:WISP_FLAGS = '${{ matrix.f }}'; try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { "$_" }; $env:WISP_MODE = 'twitch'; $env:WISP_WAY = '${{ matrix.n }}'; $env:WISP_TEST = "$pwd\pics\log.txt"
           $p = Start-Process bnew/Frostfox.exe -PassThru; if (-not $p.WaitForExit(1100000)) { 'TIMED OUT' | Add-Content pics/log.txt; Stop-Process -Name Frostfox -Force }
           Copy-Item "$env:TEMP\wisp-selftest\errors.txt" pics/errors.txt -ErrorAction Ignore
           "Z ===== ${{ matrix.n }}"; Get-Content pics/log.txt; Get-Content pics/errors.txt -ErrorAction Ignore
