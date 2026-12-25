@@ -59,7 +59,7 @@ Filename: "{app}\Frostfox.exe"; Description: "Open Frostfox"; Flags: nowait post
 function Running: Boolean;
 var R: Integer;
 begin
-  Result := Exec(ExpandConstant('{cmd}'), '/C tasklist /NH | findstr /I /B "Frostfox.exe Diglett.exe"', '', SW_HIDE, ewWaitUntilTerminated, R) and (R = 0);
+  Result := Exec(ExpandConstant('{cmd}'), '/C tasklist /NH | findstr /I /B "Frostfox.exe Diglett.exe Wisp.exe"', '', SW_HIDE, ewWaitUntilTerminated, R) and (R = 0);
 end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var R, I: Integer;
@@ -70,10 +70,10 @@ begin
     if MsgBox('Frostfox is open. Setup will close it now to update it.' + #13#10 + 'Finish any downloads or anything you were typing first.', mbInformation, MB_OKCANCEL) <> IDOK then begin
       Result := 'Close Frostfox when you are ready, then run Setup again.'; Exit;
     end;
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM Frostfox.exe /IM Diglett.exe', '', SW_HIDE, ewWaitUntilTerminated, R);
-  for I := 1 to 8 do if Running then Sleep(500);
-  if Running then Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM Frostfox.exe /IM Diglett.exe', '', SW_HIDE, ewWaitUntilTerminated, R);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM Frostfox.exe /IM Diglett.exe /IM Wisp.exe', '', SW_HIDE, ewWaitUntilTerminated, R);
+  for I := 1 to 24 do if Running then Sleep(500);
+  if Running then Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM Frostfox.exe /IM Diglett.exe /IM Wisp.exe', '', SW_HIDE, ewWaitUntilTerminated, R);
   for I := 1 to 20 do if Running then Sleep(500);
-  Sleep(700);
+  Sleep(1500);
   if Running then Result := 'Frostfox could not be closed. End it in Task Manager, then run Setup again.';
 end;

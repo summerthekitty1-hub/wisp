@@ -599,17 +599,17 @@ namespace Wisp
             var q = typed = address.Text.Trim(); var me = ++asked; tipAt = -1;
             if (q == "" || q.StartsWith("http") && q == Current?.Url) { HideTips(); return; }
             // The letter shows up first, the list right after it
-            await Dispatcher.Yield(DispatcherPriority.Background); if (me != asked) return;
-            var engine = Store.Str("engine"); var finds = Address(q, out _).StartsWith(Finder[0]); var seen = new HashSet<string>(); var asks = new HashSet<string> { q.ToLowerInvariant() }; Tip first;
+            await Dispatcher.Yield(DispatcherPriority.Background); if (me != asked || tipAt >= 0) return;
+            var engine = Store.Str("engine"); var finds = Address(q, out _) == Finder[0] + Uri.EscapeDataString(q); var seen = new HashSet<string>(); var asks = new HashSet<string> { q.ToLowerInvariant() }; Tip first;
             if (site != null) { typed = site.name; seen.Add(site.url.TrimEnd('/')); var h = Store.History.FirstOrDefault(x => x.url == site.url); first = new Tip { title = h == null || Secret(h.title ?? "") ? site.name : h.title, sub = site.name, go = site.url }; }
             else first = finds ? new Tip { icon = Look.Icons.Search, title = q, sub = "Search with " + engine, go = Finder[0] + Uri.EscapeDataString(q), search = true } : new Tip { icon = Look.Icons.Globe, title = q, sub = "Visit", go = Address(q, out _) };
             List<Tip> old = new List<Tip>(), past = Store.On("fromHistory") ? Past(q, site, seen, asks, out old) : new List<Tip>();
             var live = Store.On("suggest") && !Store.Private && Finder[1] != null && finds && !Secret(q); if (!live) heard = new List<string>();
             List<Tip> All()
             {
-                var l = new List<Tip> { first }; var used = new HashSet<string>(asks); if (site != null && !live) l.Add(new Tip { icon = Look.Icons.Search, title = q, sub = "Search with " + engine, go = Finder[0] + Uri.EscapeDataString(q), search = true });
-                var more = heard.Where(x => x.StartsWith(q, StringComparison.OrdinalIgnoreCase) && used.Add(x.ToLowerInvariant())).ToList(); l.AddRange(old.Take(more.Count >= 4 ? 2 : 6 - more.Count));
-                l.AddRange(more.Take(7 - l.Count).Select(x => new Tip { icon = Look.Icons.Search, title = x, go = Finder[0] + Uri.EscapeDataString(x), show = x, search = true }));
+                var l = new List<Tip> { first }; if (site != null) l.Add(new Tip { icon = Look.Icons.Search, title = q, sub = "Search with " + engine, go = Finder[0] + Uri.EscapeDataString(q), search = true });
+                var more = heard.Where(x => x.StartsWith(q, StringComparison.OrdinalIgnoreCase) && !x.Equals(q, StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).ToList(); var few = old.Take(more.Count >= 4 ? 2 : 6 - more.Count).ToList(); l.AddRange(few);
+                l.AddRange(more.Where(x => !few.Any(o => o.title.Equals(x, StringComparison.OrdinalIgnoreCase))).Take(8 - l.Count).Select(x => new Tip { icon = Look.Icons.Search, title = x, go = Finder[0] + Uri.EscapeDataString(x), show = x, search = true }));
                 if (past.Count > 0) { past[0].head = true; l.AddRange(past); } return l;
             }
             Tips(All(), q);
@@ -634,7 +634,10 @@ namespace Wisp
         {
             await Task.Delay(700); if (me != asked || Store.Private) return;
             foreach (var r in rows.Where(r => !r.search && r.pic == null && r.sub != "Visit" && r.go.StartsWith("https://")).ToList())
-                if (await StartPage.FetchOne(new Uri(r.go).Host, r.go) && me == asked && tipAt < 0) Tips(rows, marked);
+            {
+                if (me != asked) return; if (!Uri.TryCreate(r.go, UriKind.Absolute, out var u)) continue;
+                if (await StartPage.FetchOne(u.Host, r.go) && me == asked && tipAt < 0) Tips(rows, marked);
+            }
         }
         static void Bold(TextBlock t, string text, string q)
         {
@@ -646,7 +649,7 @@ namespace Wisp
             if (r.pic == null && !r.search) r.pic = Face(r.go); if (r.pic == null && r.search && r.icon == Look.Icons.Search && r == rows[0]) r.pic = Face(Finder[0]);
             var g = new DockPanel(); var face = new Grid { Width = 20, Height = 20, Margin = new Thickness(10, 0, 9, 0) };
             if (r.pic != null) { var im = new Image { Source = r.pic, Width = 16, Height = 16 }; RenderOptions.SetBitmapScalingMode(im, BitmapScalingMode.HighQuality); face.Children.Add(im); } else face.Children.Add(Look.Icon(r.icon ?? Look.Icons.Globe, 17));
-            if (r.mark != null) { var m = Look.Icon(r.mark == "star" ? Look.Icons.Star : Look.Icons.Clock, 9); var b = new Border { Width = 12, Height = 12, CornerRadius = new CornerRadius(6), Child = m, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, -2, -2) }; b.Res(Border.BackgroundProperty, "Pop").Res(TextElement.ForegroundProperty, "Accent"); face.Children.Add(b); }
+            if (r.mark != null) { var m = Look.Icon(r.mark == "star" ? Look.Icons.Star : Look.Icons.Clock, 9); var b = new Border { Width = 12, Height = 12, CornerRadius = new CornerRadius(6), Child = m, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, -2, -2) }; b.Res(Border.BackgroundProperty, "Pop").Res(System.Windows.Documents.TextElement.ForegroundProperty, "Accent"); face.Children.Add(b); }
             DockPanel.SetDock(face, Dock.Left); g.Children.Add(face);
             var t = Look.Text(r.title, 14); if (!r.search && r.title != null) Bold(t, r.title, q); t.TextTrimming = TextTrimming.CharacterEllipsis;
             if (r.sub == null) { g.Children.Add(t); return g; }
@@ -823,7 +826,7 @@ namespace Wisp
 
         // The left end of the address bar: which search engine is used, or how the page was loaded
         // The search engine's own icon
-        async void Badge() { var u = Finder[0]; if (await StartPage.FetchOne(new Uri(u).Host, "https://" + new Uri(u).Host + "/")) Chip(Current); }
+        async void Badge() { if (Store.Private) return; var u = Finder[0]; if (await StartPage.FetchOne(new Uri(u).Host, "https://" + new Uri(u).Host + "/")) Chip(Current); }
         void Chip(Tab t)
         {
             var kind = t == null || t.Internal ? "find" : t.Url.StartsWith("https:") ? "lock" : "info"; hint.Text = "Search with " + Store.Str("engine") + " or enter address"; var pic = kind == "find" ? Face(Finder[0]) : null; if (kind == "find" && pic == null) Badge(); var now = kind + (pic == null ? "" : Store.Str("engine")); if (Equals(chip.DataContext, now)) return; chip.DataContext = now;

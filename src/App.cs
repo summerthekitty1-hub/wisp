@@ -52,7 +52,7 @@ namespace Wisp
                 return;
             }
             var win = new MainWindow(links);
-            if (!Store.Private) { Listen(win); Task.Run(() => Clean(temp)); }
+            if (!Store.Private) { Listen(win); Task.Run(() => { foreach (var n in new[] { "FrostfoxPrivate", "DiglettPrivate", "WispPrivate" }) Clean(Path.Combine(Path.GetTempPath(), n)); }); }
             app.Run(win);
             Store.Flush(); Scripts.Flush();
             if (Store.Private) Wipe(Store.Data);
