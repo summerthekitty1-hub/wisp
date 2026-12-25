@@ -131,7 +131,8 @@ jobs:
           New-Item -ItemType Directory pics -Force | Out-Null; $env:WISP_TEST = "$pwd\pics"
           $p = Start-Process bnew/Frostfox.exe -PassThru; if (-not $p.WaitForExit(600000)) { 'TIMED OUT' | Add-Content pics/log.txt; Stop-Process -Name Frostfox -Force }
           Copy-Item "$env:TEMP\wisp-selftest\errors.txt" pics/errors.txt -ErrorAction Ignore
-          "=== tabs"; Get-Content pics/log.txt | ForEach-Object { "Z $_" }; Get-Content pics/errors.txt -ErrorAction Ignore | ForEach-Object { "Z E $_" }; "Z exit $($p.ExitCode)"; Get-WinEvent -FilterHashtable @{LogName='Application'} -MaxEvents 40 -ErrorAction Ignore | Where-Object Message -match 'Frostfox' | Select-Object -First 3 | ForEach-Object { $_.Message.Split("`n") | Select-Object -First 45 | ForEach-Object { "Z EV $_" } }
+          Start-Sleep 5; "Z exit $($p.ExitCode)"; Get-WinEvent -FilterHashtable @{LogName='Application'} -MaxEvents 40 -ErrorAction Ignore | Where-Object Message -match 'Frostfox' | Select-Object -First 3 | ForEach-Object { $_.Message.Split("`n") | Select-Object -First 45 | ForEach-Object { "Z EV $_" } }
+          "=== tabs"; Get-Content pics/log.txt -ErrorAction Ignore | ForEach-Object { "Z $_" }; Get-Content pics/errors.txt -ErrorAction Ignore | ForEach-Object { "Z E $_" }
       - if: always()
         shell: bash
         run: |
