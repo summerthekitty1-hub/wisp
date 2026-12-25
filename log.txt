@@ -1,0 +1,139 @@
+02:34:20 webview 158.0.4370.61
+02:34:28 menu opens in 121ms
+02:34:32 text Search with Google or enter address want 221 12=192 12.5=200 13=208 13.5=216 14=224 15=240
+02:34:32 text New Private Window want 110 12=110 12.5=115 13=119 13.5=124 14=129 15=138
+02:34:32 text Convert WEBP PNG want 103 12=103 12.5=107 13=111 13.5=116 14=120 15=129
+02:34:32 text Bookmarks want 59 12=59 12.5=61 13=63 13.5=66 14=68 15=73
+02:34:32 places 2,47 36x36 74,47 36x36 116,49 829x32 987,47 36x36 978,0 46x44 0,0 1024x44 0,44 1024x41 0,85 1024x27 225,4 36x36
+02:34:37 ok   suggestions: Chess.com - Play Chess Online - Free Games > chess.com | c > Search with Google | can you hike mount fuji >  | cardinals qb >  | chatgpt >  | clint eastwood >  | christmas 2026 >  | costco >  | chiharu01 - Chess Profile - Chess.com > chess.com/member/chiharu01 | Clix - Twitch > twitch.tv/clix | Some page number 0 about cats > site0.com/page/0 | Some page number 1 about cats > site1.com/page/1 | Some page number 2 about cats > site2.com/page/2
+02:34:37 live suggestions 8, icons 3
+02:34:37 looking through history 5.8ms
+02:34:37 drawing the list 12.9ms
+02:34:41 ok   load https://example.com/ 216ms
+02:34:44 history 1 title Example Domain
+02:34:45 ok   load https://en.wikipedia.org/wiki/Max_Verstappen 1202ms
+02:34:48 ok   load https://example.com/ 111ms
+02:34:50 ads before: {"result":{"type":"string","value":"loaded,loaded,loaded,loaded"}}
+02:35:07 ok   chrome passwords imported 3 skipped 1
+02:35:07 ok   firefox passwords imported 1 total 4
+02:35:07 ok   logins file is encrypted; names only in memory True
+02:35:11 ok   key button shows
+02:35:12 ok   login filled in
+02:35:12 ok   another site's login is refused
+02:35:12 ok   load https://example.org/ 103ms
+02:35:13 ok   no key on other sites
+02:35:15 page has a secret in it: false
+02:35:15 ok   who owns an address a.b.kawasaki.jp
+02:35:15 ok   logins stay with their site
+02:35:23 sign-in https://github.com/login "boxes 3, name true, password true" at https://github.com/login
+02:35:32 sign-in https://discord.com/login "boxes 2, name true, password true" at https://discord.com/login
+02:35:32   details "{\"title\":\"Discord\",\"text\":\"QR code login is now ready\\nWelcome back!\\nWe're so excited to see you again!\\nEmail or Phone Number*\\nPassword*\\nForgot your\",\"mark\":true,\"in\":[\"text,email,uid_10,username webauthn,19,1,visible,true,false\",\"password,password,uid_12,current-password,14,1,visible,true,false\"]}"
+02:35:32   watch ready True logins 1
+02:35:41 sign-in https://www.reddit.com/login/ "boxes 0, name false, password false" at https://www.reddit.com/login/
+02:35:42   details "{\"title\":\"Reddit - Prove your humanity\",\"text\":\"Prove your humanity\\n\\nWe’re committed to safety and security. But not for bots. Complete the challenge below and let us k\",\"mark\":true,\"in\":[]}"
+02:35:42   watch ready True logins 1
+02:35:50 sign-in https://www.roblox.com/login "boxes 3, name true, password true" at https://www.roblox.com/login
+02:35:58 sign-in https://accounts.google.com/ "boxes 1, name true, password false" at https://accounts.google.com/v3/signin/identifier
+02:36:06 sign-in https://www.twitch.tv/login "boxes 1, name true, password false" at https://www.twitch.tv/login
+02:36:07   details "{\"title\":\"Log In - Twitch\",\"text\":\"Cookies and Advertising Choices\\n\\n\\nWe work with trusted partners to provide relevant advertising based on information abo\",\"mark\":true,\"in\":[\"text,,login-username,username webauthn,19,1,visible,true,false\"]}"
+02:36:07   watch ready True logins 1
+02:36:15 sign-in https://store.steampowered.com/login/ "boxes 3, name true, password true" at https://store.steampowered.com/login/
+02:36:16   details "{\"title\":\"Sign In\",\"text\":\"STORE\\nCOMMUNITY\\nABOUT\\nSUPPORT\\nInstall Steam sign in  |  language\\nSign in\\nStore\\nCommunity\\nAbout\\nSupport\\nChange language\\nG\",\"mark\":true,\"in\":[\"submit,,,,2,0,visible,true,false\",\"hidden,snr,,,9,0,visible,true,false\",\"text,term,,off,0,1,visible,true,false\",\"text,,_R_qr4dlbaa_,,19,1,visible,true,false\",\"password,,_R_qr4dlbaaH1_,,14,1,visible,true,false\"]}"
+02:36:16   watch ready True logins 1
+02:36:24 sign-in https://www.epicgames.com/id/login "boxes 2, name true, password true" at https://www.epicgames.com/id/login
+02:36:32 sign-in https://www.instagram.com/accounts/login/ "boxes 0, name false, password false" at https://www.instagram.com/accounts/login/
+02:36:40 sign-in https://www.netflix.com/login "boxes 2, name true, password true" at https://www.netflix.com/login
+02:36:48 sign-in https://accounts.spotify.com/en/login "boxes 1, name true, password false" at https://accounts.spotify.com/en/login
+02:36:49 ok   load https://example.com/ 231ms
+02:36:53 ok   form that shows up later: "boxes 2, name true, password true"
+02:36:53 ok   load https://example.com/?2 111ms
+02:36:57 ok   sign-up form is left alone: "boxes 3, name false, password false"
+02:36:57 ok   load https://example.com/?3 115ms
+02:37:02 ok   after following a link: "boxes 2, name true, password true"
+02:37:11 ok   page that was loaded early: before "boxes 3, name false, password false" after "boxes 3, name true, password true"
+02:37:16 ok   logins imported by an older version: "boxes 3, name true, password true"
+02:37:16 icon discord.com needed False got False shows True
+02:37:16 icon discord.gg needed True got True shows True
+02:37:17 icon www.foxsports.com needed True got True shows True
+02:37:17 icon www.fox.com needed True got True shows True
+02:37:17 icon www.fifa.com needed True got True shows True
+02:37:17 icon www.google.com needed True got False shows True
+02:37:17 icon github.com needed True got False shows True
+02:37:19 ok   blank icons replaced after 1438ms
+02:37:31 add button Visible
+02:37:31 Dark Reader | It will be able to read and change everything on every website. Only add it if you trust it.
+02:37:31 added Dark Reader id same=True popup=ui/popup/index.html options=ui/popup/index.html icon=C:\Users\runneradmin\AppData\Local\Temp\wisp-selftest\Extensions\eimadpbcbfnmbkopoojfekhnkhdbieeh\icons\dr_48.png
+02:37:33 uBlock Origin Lite | It will be able to read and change everything on every website. Only add it if you trust it.
+02:37:34 added uBlock Origin Lite id same=True popup=popup.html options=dashboard.html icon=C:\Users\runneradmin\AppData\Local\Temp\wisp-selftest\Extensions\ddkjiahejlhfcafbddmgiahcphecmpfh\img\icon_32.png
+02:37:38 ok   load https://example.com/ 348ms
+02:37:40 ads with ublock lite from the store: {"result":{"type":"string","value":"loaded,blocked,blocked,loaded"}}
+02:37:40 ok   load https://example.com/ 112ms
+02:37:41 content script "yes,hi 337956970"
+02:37:43 tabs api {"result":{"type":"string","value":"[[[337956972,\"chrome-extension://jkaeenigjpjendkfhkbkpfncjemjkgbb/p.html\",337956971]],[[337956934,true,\"https://example.com/?4\",337956933],[337956966,true,\"frostfox://history/\",337956965],[337956968,true,\"https://chromewebstore.google.com/detail/dark-reader/eimadpbcbfnmbkopoojfekhnkhdbieeh\",337956967],[337956970,true,\"https://example.com/\",337956969],[337956972,true,\"chrome-extension://jkaeenigjpjendkfhkbkpfncjemjkgbb/p.html\",337956971]]]"}}
+02:37:45 tabs.create {"result":{"type":"undefined"}}
+02:37:47 tabs after create 7 to 7
+02:37:48 ok   load https://en.wikipedia.org/wiki/Zandvoort 548ms
+02:37:54 dark reader styles on page: 28
+02:38:01 popup uBlock Origin Lite 273x375 sees {"result":{"type":"string","value":"[\"https://en.wikipedia.org/wiki/Zandvoort\"]"}}
+02:38:05 popup Dark Reader 276x580 sees {"result":{"type":"string","value":"[\"https://en.wikipedia.org/wiki/Zandvoort\"]"}}
+02:38:12 ok   ctrl+t from a page, tabs 8 to 9
+02:38:12 focus after ctrl+t System.Windows.Controls.TextBox active=True
+02:38:13 text example.org
+02:38:17 typed address went to https://example.org/ focus= text=example.org
+02:38:18 ok   ctrl+w, tabs 8
+02:38:20 ok   ctrl+shift+t https://example.org/
+02:38:27 ok   ctrl+t, website, ctrl+w, ctrl+t
+02:38:27 ok   load https://example.com/ 115ms
+02:38:32 ok   new window opens as a tab: https://example.org/ Example Domain
+02:38:32 ok   load https://example.com/ 112ms
+02:38:35 ok   website can't open settings: https://example.com/ fetch: {"result":{"type":"string","value":"blocked TypeError: Failed to fetch"}}
+02:38:37 downloads done C:\Users\runneradmin\Downloads\wisp-test.txt
+02:38:38 tabs 10 memory MB 405
+02:38:44 unloaded 8 memory MB 235
+02:38:50 woke https://en.wikipedia.org/wiki/Zandvoort view=True title=Zandvoort - Wikipedia
+02:38:53 overhang 8,8,8,8 view 0,86 to 1024,720
+02:38:56 ok   maximized edges 0,86 to 1024,86
+02:38:58 ok   maximized edges 0,86 to 1024,86
+02:39:00 ok   maximized edges 0,86 to 1024,86
+02:39:03 ok   maximized edges 0,86 to 1024,86
+02:39:06 screen {X=0,Y=0,Width=1024,Height=768} without taskbar {X=0,Y=0,Width=1024,Height=720}
+02:39:09 ok   Maximized: F11 on in 35ms, places -8,-8,1032,728 > 0,0,1024,768, view 0,0 to 1024,768, page "1024x768 false"
+02:39:11 ok   Maximized: F11 off in 40ms, places 0,0,1024,768 > -8,-8,1032,728, view 0,86 to 1024,720, page "1024x634 false"
+02:39:13 ok   Maximized: video on in 44ms, places -8,-8,1032,728 > 0,0,1024,768, view 0,0 to 1024,768, page "1024x768 true"
+02:39:14 ok   Maximized: video off in 45ms, places 0,0,1024,768 > -8,-8,1032,728, view 0,86 to 1024,720, page "1024x634 false"
+02:39:16 ok   Maximized: F11, then video in 348ms, places -8,-8,1032,728 > 0,0,1024,768, view 0,0 to 1024,768, page "1024x768 true"
+02:39:17 ok   Maximized: video off, F11 stays in 1ms, places 0,0,1024,768, view 0,0 to 1024,768, page "1024x768 false"
+02:39:18 ok   Maximized: F11 off after that in 38ms, places 0,0,1024,768 > -8,-8,1032,728, view 0,86 to 1024,720, page "1024x634 false"
+02:39:19 ok   Maximized: video on again in 35ms, places -8,-8,1032,728 > 0,0,1024,768, view 0,0 to 1024,768, page "1024x768 true"
+02:39:21 ok   Maximized: F11 leaves both in 40ms, places 0,0,1024,768 > -8,-8,1032,728, view 0,86 to 1024,720, page "1024x634 false"
+02:39:21 ok   the page left full screen too: false
+02:39:22 ok   Maximized: F11 before minimizing in 33ms, places -8,-8,1032,728 > 0,0,1024,768, view 0,0 to 1024,768, page "1024x768 false"
+02:39:24 ok   still full after minimizing 0,0,1024,768 Maximized
+02:39:25 ok   and back -8,-8,1032,728 want -8,-8,1032,728 Maximized
+02:39:28 ok   Normal: F11 on in 28ms, places 0,0,1000,720 > 0,0,1024,768, view 0,0 to 1024,768, page "1024x768 false"
+02:39:29 ok   Normal: F11 off in 45ms, places 0,0,1024,768 > 0,0,1000,720, view 0,86 to 1000,720, page "1000x634 false"
+02:39:30 ok   Normal: video on in 33ms, places 0,0,1000,720 > 0,0,1024,768, view 0,0 to 1024,768, page "1024x768 true"
+02:39:32 ok   Normal: video off in 51ms, places 0,0,1024,768 > 0,0,1000,720, view 0,86 to 1000,720, page "1000x634 false"
+02:39:33 ok   Normal: F11, then video in 332ms, places 0,0,1000,720 > 0,0,1024,768, view 0,0 to 1024,768, page "1024x768 true"
+02:39:35 ok   Normal: video off, F11 stays in 1ms, places 0,0,1024,768, view 0,0 to 1024,768, page "1024x768 false"
+02:39:36 ok   Normal: F11 off after that in 45ms, places 0,0,1024,768 > 0,0,1000,720, view 0,86 to 1000,720, page "1000x634 false"
+02:39:37 ok   Normal: video on again in 33ms, places 0,0,1000,720 > 0,0,1024,768, view 0,0 to 1024,768, page "1024x768 true"
+02:39:38 ok   Normal: F11 leaves both in 46ms, places 0,0,1024,768 > 0,0,1000,720, view 0,86 to 1000,720, page "1000x634 false"
+02:39:38 ok   the page left full screen too: false
+02:39:40 ok   Normal: F11 before minimizing in 28ms, places 0,0,1000,720 > 0,0,1024,768, view 0,0 to 1024,768, page "1024x768 false"
+02:39:42 ok   still full after minimizing 0,0,1024,768 Normal
+02:39:43 ok   and back 0,0,1000,720 want 0,0,1000,720 Normal
+02:39:44 ok   stream button addresses
+02:39:56 ok   tab pulled into its own window: windows 2, page kept "7 900 visible 800", at 604,267
+02:39:59 ok   the second window browses on its own https://example.com/
+02:40:04 ok   dropped back into the first window: windows 1, tabs 11
+02:40:06 ok   ctrl+n opens a window
+02:40:07 ok   closing it leaves the other alone
+02:40:23 private leftovers 0
+02:40:23 done
+BEFORE UPDATE 0.11.0+7072da9f27be665250d7328891ff6020d2c0c7b6 
+UPDATE WHILE OPEN: 1 running before, 0 after, exit code 0, 27 seconds
+INSTALLED running=True title=New tab - Frostfox
+AFTER UPDATE 0.13.1+8707ba72c0d05efea8241a46d5e3782dcc5cb777  old blocker folder: False
+LEFTOVERS old exe False old shortcut False new shortcut True data Diglett
+MEMORY one new tab: Wisp in RAM 35 MB, web processes 6
