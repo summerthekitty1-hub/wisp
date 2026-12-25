@@ -24,7 +24,7 @@ namespace Wisp
         {
             ["theme"] = "Match Windows", ["accent"] = "Violet", ["layout"] = "Two rows", ["size"] = "Normal", ["marks"] = true, ["markIcons"] = false, ["homeBtn"] = false, ["darkSites"] = true, ["zoom"] = "100%", ["motion"] = true,
             ["open"] = "Start page", ["pins"] = true, ["clock"] = false, ["clock24"] = false, ["finder"] = false, ["logo"] = true, ["wallpaper"] = "Stars",
-            ["engine"] = "Google", ["suggest"] = false, ["fromHistory"] = true,
+            ["engine"] = "Google", ["suggest"] = true, ["fromHistory"] = true,
             ["sleep"] = true, ["sleepAfter"] = "15 minutes", ["sound"] = true, ["nextTo"] = false, ["switchTo"] = false, ["warn"] = true,
             ["popups"] = true,
             ["tracking"] = "Balanced", ["clear"] = false, ["clearCookies"] = false, ["passwords"] = false, ["fill"] = true, ["autofill"] = false, ["camera"] = "Ask", ["location"] = "Block", ["notify"] = "Block",

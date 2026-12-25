@@ -567,58 +567,140 @@ namespace Wisp
             var n = address.Text.Length; if (k.name.Length > n) { typing = false; address.Text += k.name.Substring(n); typing = true; address.Select(n, k.name.Length - n); }
             if (n > 1 && k.count > 1) Current?.Guess(k.url);
         }
+        // One line under the address bar. Mark is the little sign: a clock for the past, a star for bookmarks
+        class Tip { public string icon, title, sub, go, show, mark, forget; public ImageSource pic; public Tab tab; public bool search, head; }
+        List<Tip> rows = new List<Tip>(); static List<string> heard = new List<string>(); string marked = "";
+        static string Bare(string u) { var i = u.IndexOf("://", StringComparison.Ordinal); i = i < 0 ? 0 : i + 3; if (string.CompareOrdinal(u, i, "www.", 0, 4) == 0) i += 4; var n = u.Length - i; return n > 0 && u[u.Length - 1] == '/' ? u.Substring(i, n - 1) : u.Substring(i); }
+        // What was searched for, if the address is a search
+        static string Asked(string url) { var f = Finder[0]; var at = f.IndexOf('?'); if (string.CompareOrdinal(url, 0, f, 0, at) != 0) return null; var m = Regex.Match(url, @"[?&](?:q|query)=([^&#]+)"); if (!m.Success || url.Contains("tbm=") || url.Contains("udm=")) return null; try { return Uri.UnescapeDataString(m.Groups[1].Value.Replace('+', ' ')).Trim(); } catch { return null; } }
+        // Long strings of letters and numbers are keys and passwords more often than something to read
+        static bool Secret(string t) => t.Length > 30 && t.IndexOf(' ') < 0 && Regex.IsMatch(t, @"^[\w.\-+/=]+$") && t.Any(char.IsDigit) && t.Any(char.IsUpper);
+        static bool Starts(string text, string part) { for (var i = text.IndexOf(part, StringComparison.OrdinalIgnoreCase); i >= 0; i = text.IndexOf(part, i + 1, StringComparison.OrdinalIgnoreCase)) if (i == 0 || !char.IsLetterOrDigit(text[i - 1])) return true; return false; }
+        List<Tip> Past(string q, Store.Site site, HashSet<string> seen, HashSet<string> asks, out List<Tip> old)
+        {
+            old = new List<Tip>(); var list = new List<Tip>(); var low = q.ToLowerInvariant(); var words = low.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries); var now = DateTimeOffset.Now.ToUnixTimeMilliseconds();
+            bool Hit(string t, string u) => words.All(w => Starts(t, w) || Starts(u, w) || w.Length > 2 && (t.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0 || u.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0));
+            // Often and lately counts most
+            double Worth(Store.Visit h) { var days = (now - h.time) / 86400000.0; return Math.Min(h.count, 40) * (days < 4 ? 100 : days < 14 ? 70 : days < 31 ? 50 : days < 90 ? 30 : 10) * (Starts(Bare(h.url).Split('/')[0], words[0]) ? 2 : 1); }
+            var found = new List<Tuple<double, Tip>>();
+            foreach (var m in Store.Marks) { var u = Bare(m.url); var name = Secret(m.title ?? "") ? u : m.title ?? u; if (Hit(name, u)) found.Add(Tuple.Create(Starts(u.Split('/')[0], words[0]) ? 900.0 : 400.0, new Tip { title = name, go = m.url, mark = "star" })); }
+            foreach (var h in Store.History)
+            {
+                if (!words.All(h.Has)) continue; var a = Asked(h.url);
+                if (a != null) { var k = a.ToLowerInvariant(); if (k != low && !Secret(a) && a.Length < 90 && words.All(w => Starts(k, w)) && old.Count < 6 && asks.Add(k)) old.Add(new Tip { icon = Look.Icons.Clock, title = a, go = Finder[0] + Uri.EscapeDataString(a), show = a, search = true, forget = h.url }); continue; }
+                if (Secret(h.title ?? "")) continue; if (Hit(h.title ?? "", Bare(h.url))) found.Add(Tuple.Create(Worth(h), new Tip { title = h.title, go = h.url, mark = "clock", forget = h.url }));
+            }
+            var names = new HashSet<string>();
+            foreach (var f in found.OrderByDescending(x => x.Item1)) { if (list.Count == 5) break; var t = f.Item2; if (!seen.Add(t.go.TrimEnd('/')) || !names.Add(t.title + "|" + Bare(t.go).Split('/')[0])) continue; t.tab = Tabs.FirstOrDefault(x => x != Current && x.Url == t.go); t.sub = t.tab != null ? "Switch to tab" : Shown(t.go, false); list.Add(t); }
+            return list;
+        }
         async void Suggest(Store.Site site = null)
         {
             var q = typed = address.Text.Trim(); var me = ++asked; tipAt = -1;
             if (q == "" || q.StartsWith("http") && q == Current?.Url) { HideTips(); return; }
-            var rows = new List<string[]> { new[] { q, Address(q, out _).StartsWith(Finder[0]) ? "Search " + Store.Str("engine") : "Open site", q } };
-            if (Store.On("fromHistory"))
-            {
-                var low = q.ToLowerInvariant(); bool Hit(string t, string u) => t.ToLowerInvariant().Contains(low) || Regex.Replace(u, "^https?://(www\\.)?", "").ToLowerInvariant().Contains(low);
-                var seen = new HashSet<string>(); if (site != null) { seen.Add(site.url); typed = site.name; rows[0][1] = "Search " + Store.Str("engine"); if (site.name == q.ToLowerInvariant()) rows.Clear(); rows.Insert(0, new[] { site.name, "Open site", site.url }); }
-                foreach (var m in Store.Marks.Where(m => Hit(m.title, m.url)).Take(3)) if (seen.Add(m.url)) rows.Add(new[] { m.title, Shown(m.url, false), m.url });
-                foreach (var h in Store.History.Where(h => h.Has(low)).OrderByDescending(h => h.count).Take(8)) if (seen.Add(h.url) && rows.Count < 7) rows.Add(new[] { h.title, Shown(h.url, false), h.url });
-            }
             // The letter shows up first, the list right after it
-            await Dispatcher.Yield(DispatcherPriority.Background); if (me != asked) return; Tips(rows);
-            if (!Store.On("suggest") || Store.Private || Finder[1] == null || q.Contains("://") || !Address(q, out _).StartsWith(Finder[0])) return;
-            await Task.Delay(160); if (me != asked) return;
+            await Dispatcher.Yield(DispatcherPriority.Background); if (me != asked) return;
+            var engine = Store.Str("engine"); var finds = Address(q, out _).StartsWith(Finder[0]); var seen = new HashSet<string>(); var asks = new HashSet<string> { q.ToLowerInvariant() }; Tip first;
+            if (site != null) { typed = site.name; seen.Add(site.url.TrimEnd('/')); var h = Store.History.FirstOrDefault(x => x.url == site.url); first = new Tip { title = h == null || Secret(h.title ?? "") ? site.name : h.title, sub = site.name, go = site.url }; }
+            else first = finds ? new Tip { icon = Look.Icons.Search, title = q, sub = "Search with " + engine, go = Finder[0] + Uri.EscapeDataString(q), search = true } : new Tip { icon = Look.Icons.Globe, title = q, sub = "Visit", go = Address(q, out _) };
+            List<Tip> old = new List<Tip>(), past = Store.On("fromHistory") ? Past(q, site, seen, asks, out old) : new List<Tip>();
+            var live = Store.On("suggest") && !Store.Private && Finder[1] != null && finds && !Secret(q); if (!live) heard = new List<string>();
+            List<Tip> All()
+            {
+                var l = new List<Tip> { first }; var used = new HashSet<string>(asks); if (site != null && !live) l.Add(new Tip { icon = Look.Icons.Search, title = q, sub = "Search with " + engine, go = Finder[0] + Uri.EscapeDataString(q), search = true });
+                var more = heard.Where(x => x.StartsWith(q, StringComparison.OrdinalIgnoreCase) && used.Add(x.ToLowerInvariant())).ToList(); l.AddRange(old.Take(more.Count >= 4 ? 2 : 6 - more.Count));
+                l.AddRange(more.Take(7 - l.Count).Select(x => new Tip { icon = Look.Icons.Search, title = x, go = Finder[0] + Uri.EscapeDataString(x), show = x, search = true }));
+                if (past.Count > 0) { past[0].head = true; l.AddRange(past); } return l;
+            }
+            Tips(All(), q);
+            if (Store.On("fromHistory")) Fetch(me); if (!live) return;
+            await Task.Delay(90); if (me != asked) return;
             try
             {
                 var bytes = await web.GetByteArrayAsync(Finder[1] + Uri.EscapeDataString(q)); if (me != asked || !address.IsKeyboardFocusWithin) return;
                 var list = (Store.Json.DeserializeObject(System.Text.Encoding.UTF8.GetString(bytes)) as object[])?.ElementAtOrDefault(1) as object[]; if (list == null) return;
-                foreach (var s in list.OfType<string>().Where(s => s != q).Take(5)) rows.Add(new[] { s, "Search", s }); if (tipAt < 0) Tips(rows);
+                heard = list.OfType<string>().Take(8).ToList(); if (tipAt < 0) Tips(All(), q);
             }
             catch { }
         }
-        void Tips(List<string[]> rows)
+        // Icons are read from the disk once. Sites from an import that have none yet are asked for theirs after a short stop in typing.
+        static readonly Dictionary<string, ImageSource> faces = new Dictionary<string, ImageSource>();
+        static ImageSource Face(string url)
         {
-            tipList.Children.Clear(); tipUrls = rows.Select(r => r[2]).ToList();
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var u)) return null; if (faces.TryGetValue(u.Host, out var f)) return f; if (faces.Count > 150) faces.Clear();
+            f = Pages.Doubtful(u.Host) ? StartPage.Fetched(u.Host) ?? Pages.SavedIcon(url) : Pages.SavedIcon(url); if (f != null) faces[u.Host] = f; return f;
+        }
+        async void Fetch(int me)
+        {
+            await Task.Delay(700); if (me != asked || Store.Private) return;
+            foreach (var r in rows.Where(r => !r.search && r.pic == null && r.sub != "Visit" && r.go.StartsWith("https://")).ToList())
+                if (await StartPage.FetchOne(new Uri(r.go).Host, r.go) && me == asked && tipAt < 0) Tips(rows, marked);
+        }
+        static void Bold(TextBlock t, string text, string q)
+        {
+            var on = new bool[text.Length]; foreach (var w in q.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)) for (var i = text.IndexOf(w, StringComparison.OrdinalIgnoreCase); i >= 0; i = text.IndexOf(w, i + w.Length, StringComparison.OrdinalIgnoreCase)) if (i == 0 || w.Length > 2 || !char.IsLetterOrDigit(text[i - 1])) for (var k = 0; k < w.Length; k++) on[i + k] = true;
+            t.Text = ""; for (var i = 0; i < text.Length;) { var k = i; while (k < text.Length && on[k] == on[i]) k++; var r = new System.Windows.Documents.Run(text.Substring(i, k - i)); if (on[i]) r.FontWeight = FontWeights.Bold; t.Inlines.Add(r); i = k; }
+        }
+        UIElement TipLine(Tip r, string q)
+        {
+            if (r.pic == null && !r.search) r.pic = Face(r.go); if (r.pic == null && r.search && r.icon == Look.Icons.Search && r == rows[0]) r.pic = Face(Finder[0]);
+            var g = new DockPanel(); var face = new Grid { Width = 20, Height = 20, Margin = new Thickness(10, 0, 9, 0) };
+            if (r.pic != null) { var im = new Image { Source = r.pic, Width = 16, Height = 16 }; RenderOptions.SetBitmapScalingMode(im, BitmapScalingMode.HighQuality); face.Children.Add(im); } else face.Children.Add(Look.Icon(r.icon ?? Look.Icons.Globe, 17));
+            if (r.mark != null) { var m = Look.Icon(r.mark == "star" ? Look.Icons.Star : Look.Icons.Clock, 9); var b = new Border { Width = 12, Height = 12, CornerRadius = new CornerRadius(6), Child = m, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, -2, -2) }; b.Res(Border.BackgroundProperty, "Pop").Res(TextElement.ForegroundProperty, "Accent"); face.Children.Add(b); }
+            DockPanel.SetDock(face, Dock.Left); g.Children.Add(face);
+            var t = Look.Text(r.title, 14); if (!r.search && r.title != null) Bold(t, r.title, q); t.TextTrimming = TextTrimming.CharacterEllipsis;
+            if (r.sub == null) { g.Children.Add(t); return g; }
+            var line = new Grid { HorizontalAlignment = HorizontalAlignment.Left }; line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Auto) }); line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var wide = Math.Max(360, addressBox.ActualWidth) - 80; t.MaxWidth = wide * .62; var dot = Look.Text("\u2022", 11, "Muted"); dot.Margin = new Thickness(9, 0, 9, 0); var n = Look.Text(r.sub, 12.5, r.search || r.sub == "Visit" ? "Muted" : "Accent"); n.TextTrimming = TextTrimming.CharacterEllipsis; n.MaxWidth = wide * .34;
+            line.Children.Add(t); Grid.SetColumn(dot, 1); line.Children.Add(dot); Grid.SetColumn(n, 2); line.Children.Add(n); g.Children.Add(line); return g;
+        }
+        readonly List<Border> lines = new List<Border>();
+        void Pick(int at) { for (var i = 0; i < lines.Count; i++) { if (i == at) lines[i].SetResourceReference(Border.BackgroundProperty, "TipOn"); else lines[i].Background = Brushes.Transparent; } }
+        void Tips(List<Tip> list, string q)
+        {
+            rows = list; marked = q; tipList.Children.Clear(); lines.Clear(); tipUrls = rows.Select(r => r.go).ToList();
             foreach (var r in rows)
             {
-                var g = new DockPanel(); var n = Look.Text(r[1], 13, "Muted"); n.MaxWidth = 300; n.Margin = new Thickness(16, 0, 0, 0); DockPanel.SetDock(n, Dock.Right); g.Children.Add(n); g.Children.Add(Look.Text(r[0]));
-                var b = new Border { Height = 34, CornerRadius = new CornerRadius(5), Padding = new Thickness(10, 0, 10, 0), Child = g, Background = Brushes.Transparent }; var go = r[2];
-                b.MouseEnter += async (s, e) => { b.SetResourceReference(Border.BackgroundProperty, "Hover"); await Task.Delay(80); if (b.IsMouseOver && tips.IsOpen) Current?.Guess(go); }; b.MouseLeave += (s, e) => b.Background = Brushes.Transparent;
-                b.PreviewMouseDown += (s, e) => { e.Handled = true; Navigate(go, e.ChangedButton == MouseButton.Middle); }; tipList.Children.Add(b);
+                if (r.head) { var h = Look.Text("Frostfox Suggest", 11.5, "Muted"); h.Margin = new Thickness(10, 9, 0, 5); tipList.Children.Add(h); }
+                var b = new Border { Height = 38, CornerRadius = new CornerRadius(19), Child = TipLine(r, q), Background = Brushes.Transparent };
+                b.MouseEnter += async (s, e) => { if (lines.IndexOf(b) != Math.Max(0, tipAt)) b.SetResourceReference(Border.BackgroundProperty, "Hover"); await Task.Delay(80); if (b.IsMouseOver && tips.IsOpen && r.tab == null && !r.search) Current?.Guess(r.go); }; b.MouseLeave += (s, e) => Pick(Math.Max(0, tipAt));
+                b.PreviewMouseDown += (s, e) => { e.Handled = true; if (e.ChangedButton == MouseButton.Right) return; Take(r, e.ChangedButton == MouseButton.Middle); }; lines.Add(b); tipList.Children.Add(b);
             }
-            if (tips == null) { tips = Look.Card(addressBox, tipList, 500, false); tips.StaysOpen = true; tips.PopupAnimation = PopupAnimation.None; }
+            Pick(Math.Max(0, tipAt));
+            if (tips == null)
+            {
+                tips = Look.Card(addressBox, tipList, 500, false); tips.StaysOpen = true; tips.PopupAnimation = PopupAnimation.None; var c = (Border)tips.Child; c.CornerRadius = new CornerRadius(0, 0, 16, 16); c.Padding = new Thickness(6, 5, 6, 7); c.BorderThickness = new Thickness(1, 0, 1, 1); c.SetResourceReference(Border.BorderBrushProperty, "FieldLine");
+                tips.Closed += (s, e) => Join(false);
+            }
             ((Border)tips.Child).Width = Math.Max(360, addressBox.ActualWidth);
-            tips.CustomPopupPlacementCallback = (pop, tgt, off) => new[] { new CustomPopupPlacement(new Point((tgt.Width - pop.Width) / 2, tgt.Height + 3), PopupPrimaryAxis.Horizontal) };
-            tips.IsOpen = true;
+            tips.CustomPopupPlacementCallback = (pop, tgt, off) => new[] { new CustomPopupPlacement(new Point((tgt.Width - pop.Width) / 2, tgt.Height), PopupPrimaryAxis.Horizontal) };
+            Join(true); tips.IsOpen = true;
         }
+        // The address bar and the list look like one piece while it's open
+        bool joined; void Join(bool on)
+        {
+            if (joined == on) return; joined = on; addressBox.CornerRadius = on ? new CornerRadius(16, 16, 0, 0) : new CornerRadius(16); addressBox.BorderThickness = on ? new Thickness(1, 1, 1, 0) : new Thickness(1); addressBox.SetResourceReference(Border.BackgroundProperty, on ? "Pop" : "Field");
+            addressBox.SetResourceReference(Border.BorderBrushProperty, on ? "FieldLine" : ring ? "Accent" : "FieldLine");
+        }
+        void Take(Tip r, bool newTab) { HideTips(); typing = false; if (r.tab != null && Tabs.Contains(r.tab) && !newTab) { Show(r.tab); return; } Navigate(r.go, newTab); }
         void HideTips() { asked++; if (tips != null) tips.IsOpen = false; }
         void AddressKey(object s, KeyEventArgs e)
         {
             var open = tips?.IsOpen == true;
-            if (e.Key == Key.Enter || e.SystemKey == Key.Enter) { e.Handled = true; Navigate(open && tipAt > 0 ? tipUrls[tipAt] : address.Text, Native.Held == ModifierKeys.Alt); }
+            if (e.Key == Key.Enter || e.SystemKey == Key.Enter) { e.Handled = true; if (open && tipAt > 0) Take(rows[tipAt], Native.Held == ModifierKeys.Alt); else Navigate(address.Text, Native.Held == ModifierKeys.Alt); }
             else if (e.Key == Key.Escape) { e.Handled = true; if (open) HideTips(); else { ShowAddress(); Current?.View?.Focus(); } }
+            // Shift+Delete forgets a line
+            else if (open && e.Key == Key.Delete && Keyboard.Modifiers == ModifierKeys.Shift && tipAt > 0 && rows[tipAt].forget != null)
+            {
+                e.Handled = true; var r = rows[tipAt]; if (r.search) foreach (var u in Store.History.Where(h => string.Equals(Asked(h.url), r.title, StringComparison.OrdinalIgnoreCase)).Select(h => h.url).ToList()) Store.Forget(u); else Store.Forget(r.forget);
+                var at = tipAt; var l = rows.Where(x => x != r).ToList(); if (r.head && at < l.Count) l[at].head = true; tipAt = Math.Min(at, l.Count - 1); Tips(l, marked); Move();
+            }
             else if (open && (e.Key == Key.Down || e.Key == Key.Up))
             {
-                e.Handled = true; var n = tipUrls.Count; tipAt = tipAt < 0 ? (e.Key == Key.Down ? Math.Min(1, n - 1) : n - 1) : (tipAt + (e.Key == Key.Down ? 1 : n - 1)) % n;
-                for (var i = 0; i < n; i++) { var b = (Border)tipList.Children[i]; if (i == tipAt) b.SetResourceReference(Border.BackgroundProperty, "Hover"); else b.Background = Brushes.Transparent; }
-                typing = false; address.Text = tipAt == 0 ? typed : tipUrls[tipAt]; address.CaretIndex = address.Text.Length; typing = true; if (tipAt > 0) Current?.Guess(tipUrls[tipAt]);
+                e.Handled = true; var n = tipUrls.Count; tipAt = tipAt < 0 ? (e.Key == Key.Down ? Math.Min(1, n - 1) : n - 1) : (tipAt + (e.Key == Key.Down ? 1 : n - 1)) % n; Move();
             }
         }
+        void Move() { Pick(tipAt); typing = false; address.Text = tipAt == 0 ? typed : rows[tipAt].show ?? rows[tipAt].go; address.CaretIndex = address.Text.Length; typing = true; if (tipAt > 0 && !rows[tipAt].search && rows[tipAt].tab == null) Current?.Guess(tipUrls[tipAt]); }
 
         // ---------- keys ----------
         void Keys(object s, KeyEventArgs e) { if (Shortcut(e.Key == Key.System ? e.SystemKey : e.Key, e.IsRepeat)) e.Handled = true; }
@@ -740,10 +822,12 @@ namespace Wisp
         }
 
         // The left end of the address bar: which search engine is used, or how the page was loaded
+        // The search engine's own icon
+        async void Badge() { var u = Finder[0]; if (await StartPage.FetchOne(new Uri(u).Host, "https://" + new Uri(u).Host + "/")) Chip(Current); }
         void Chip(Tab t)
         {
-            var kind = t == null || t.Internal ? "find" : t.Url.StartsWith("https:") ? "lock" : "info"; hint.Text = "Search with " + Store.Str("engine") + " or enter address"; if (Equals(chip.DataContext, kind)) return; chip.DataContext = kind;
-            var s = new StackPanel { Orientation = Orientation.Horizontal }; s.Children.Add(Look.Icon(kind == "find" ? I.Search : kind == "lock" ? I.Lock : I.Info, 16)); if (kind == "find") { var f = Look.Icon(I.Fold, 13); f.Margin = new Thickness(6, 0, 0, 0); s.Children.Add(f); }
+            var kind = t == null || t.Internal ? "find" : t.Url.StartsWith("https:") ? "lock" : "info"; hint.Text = "Search with " + Store.Str("engine") + " or enter address"; var pic = kind == "find" ? Face(Finder[0]) : null; if (kind == "find" && pic == null) Badge(); var now = kind + (pic == null ? "" : Store.Str("engine")); if (Equals(chip.DataContext, now)) return; chip.DataContext = now;
+            var s = new StackPanel { Orientation = Orientation.Horizontal }; if (pic != null) { var im = new Image { Source = pic, Width = 16, Height = 16 }; RenderOptions.SetBitmapScalingMode(im, BitmapScalingMode.HighQuality); s.Children.Add(im); } else s.Children.Add(Look.Icon(kind == "find" ? I.Search : kind == "lock" ? I.Lock : I.Info, 16)); if (kind == "find") { var f = Look.Icon(I.Fold, 13); f.Margin = new Thickness(6, 0, 0, 0); s.Children.Add(f); }
             chip.Content = s; chip.Width = kind == "find" ? 51 : 34; if (kind == "find") chip.SetResourceReference(BackgroundProperty, "Chip"); else chip.Background = Brushes.Transparent; chip.ToolTip = kind == "find" ? "Choose where to search" : "About this site"; AutomationProperties.SetName(chip, (string)chip.ToolTip);
         }
         void ChipCard()

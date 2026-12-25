@@ -31,6 +31,8 @@ namespace Wisp
             var flags = new List<string>();
             // Videos keep up to 150 MB of already loaded data by default. This is still plenty for the sharpest ones.
             flags.Add("--mse-video-buffer-size-limit-mb=64");
+            // Pages hold on to pieces of video they already played until their scripts get cleaned up, which could take 800 MB on Twitch. This cleans up in small steps, all the time.
+            flags.Add("\"--js-flags=--optimize-for-size --max-semi-space-size=2\"");
             if (!Store.On("gpu")) flags.Add("--disable-gpu");
             if (!Store.On("motion")) flags.Add("--force-prefers-reduced-motion");
             if (Store.On("lean")) flags.Add("--enable-low-end-device-mode");
