@@ -16,7 +16,7 @@ namespace Wisp
     // Drives the real window on a build machine. Never part of the version people install.
     partial class MainWindow
     {
-        string dir; int shot;
+        string dir; int shot; [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n); static void ClassOf(IntPtr h, System.Text.StringBuilder s, int n) => GetClassName(h, s, n);
         void Say(string s) { File.AppendAllText(Path.Combine(dir, "log.txt"), DateTime.Now.ToString("HH:mm:ss ") + s + "\r\n"); }
         async Task Snap(string name, int wait = 900)
         {
@@ -126,7 +126,7 @@ namespace Wisp
                 Open("https://example.com/", true, null); await Task.Delay(3500); Activate(); var h = new System.Windows.Interop.WindowInteropHelper(this).Handle; var all = System.Windows.Forms.Screen.PrimaryScreen.Bounds; Say("screen " + all + " without taskbar " + System.Windows.Forms.Screen.PrimaryScreen.WorkingArea);
                 string R(Native.Box b) => b.L + "," + b.T + "," + b.R + "," + b.B; var whole = all.Left + "," + all.Top + "," + all.Right + "," + all.Bottom;
                 async Task Page(bool on) { await Current.Core.CallDevToolsProtocolMethodAsync("Runtime.evaluate", Store.Json.Serialize(new { expression = on ? "document.documentElement.requestFullscreen()" : "document.exitFullscreen()", userGesture = true, awaitPromise = true })); }
-                foreach (var state in new[] { WindowState.Maximized, WindowState.Normal })
+                foreach (var state in Enumerable.Repeat(new[] { WindowState.Maximized, WindowState.Normal }, 3).SelectMany(x => x))
                 {
                     WindowState = state; await Task.Delay(1500); var home = R(Native.Place(h)); var room = Current.View.ActualHeight; var hung = root.Margin;
                     async Task Step(string what, Func<Task> act, bool full_)
@@ -134,7 +134,7 @@ namespace Wisp
                         var seen = new List<string> { R(Native.Place(h)) }; var stop = false; var th = new System.Threading.Thread(() => { while (!stop) { var r = R(Native.Place(h)); if (seen[seen.Count - 1] != r) seen.Add(r); System.Threading.Thread.Sleep(1); } }) { IsBackground = true }; th.Start();
                         var w = Stopwatch.StartNew(); await act(); while (full != full_ && w.ElapsedMilliseconds < 3000) await Task.Delay(5); var ms = w.ElapsedMilliseconds; await Task.Delay(1200); stop = true; th.Join();
                         var want = full_ ? whole : home; var a = Current.View.PointToScreen(new Point()); var b = Current.View.PointToScreen(new Point(Current.View.ActualWidth, Current.View.ActualHeight)); var good = seen.Count <= 2 && seen.Last() == want && WindowState == state && full == full_;
-                        if (full_) { good &= a.X == all.Left && a.Y == all.Top && b.X == all.Right && b.Y == all.Bottom; foreach (var y in new[] { all.Top + 1, all.Bottom - 2 }) { var u = Native.Under(new Native.Spot { X = all.Left + all.Width / 2, Y = y }, IntPtr.Zero); if (u != h) { good = false; Say("  something else is on top at " + y); } } }
+                        if (full_) { good &= a.X == all.Left && a.Y == all.Top && b.X == all.Right && b.Y == all.Bottom; foreach (var y in new[] { all.Top + 1, all.Bottom - 2 }) { var u = Native.Under(new Native.Spot { X = all.Left + all.Width / 2, Y = y }, IntPtr.Zero); if (u != h) { good = false; var cn = new System.Text.StringBuilder(80); ClassOf(u, cn, 80); await Task.Delay(1500); var u2 = Native.Under(new Native.Spot { X = all.Left + all.Width / 2, Y = y }, IntPtr.Zero); Say("  something else is on top at " + y + ": " + cn + ", 1.5s later " + (u2 == h ? "gone" : "still there") + ", active " + IsActive); } } }
                         else good &= Math.Abs(Current.View.ActualHeight - room) < 1 && root.Margin == hung && topRow.IsVisible;
                         var inside = await Js("innerWidth+'x'+innerHeight+' '+!!document.fullscreenElement"); Say((good ? "ok   " : "FAIL ") + state + ": " + what + " in " + ms + "ms, places " + string.Join(" > ", seen) + ", view " + a + " to " + b + ", page " + inside);
                     }
