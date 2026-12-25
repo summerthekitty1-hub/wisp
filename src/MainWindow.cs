@@ -468,7 +468,7 @@ namespace Wisp
             addExt.Visibility = !Store.Private && Extensions.StoreId(t?.Url) is string id && Extensions.All.All(x => x.Id != id) ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        static string Shown(string url, bool whole) => url.StartsWith(Pages.Start) ? "" : url.StartsWith("frostfox://") ? "frostfox:" + Regex.Replace(url.Substring(10), "/?(#.*)?$", "") : whole ? url : Regex.Replace(url, "^https://(www\\.)?|/$", "");
+        static string Shown(string url, bool whole) => url.StartsWith(Pages.Start) ? "" : url.StartsWith("frostfox://") ? "frostfox:" + Regex.Replace(url.Substring(11), "/?(#.*)?$", "") : whole ? url : Regex.Replace(url, "^https://(www\\.)?|/$", "");
         void ShowAddress() { typing = false; address.Text = Current == null ? "" : Shown(Current.Url, false); address.CaretIndex = 0; address.ScrollToHome(); }
 
         // Full screen has two reasons: F11, and a page showing something (such as a video) on the whole screen
