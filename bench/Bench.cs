@@ -91,16 +91,21 @@ namespace Wisp
             {
                 await Task.Delay(8000); try { await Current.Core.ExecuteScriptAsync("document.querySelector('[data-a-target=content-classification-gate-overlay-start-watching-button]')?.click()"); } catch { }
                 await Task.Delay(12000); if (way.Contains("full")) await Current.Core.CallDevToolsProtocolMethodAsync("Runtime.evaluate", "{\"expression\":\"document.querySelector('.video-player__container,.video-player,video').requestFullscreen()\",\"userGesture\":true}");
-                await Mem("minute 0"); var most = 0L; var sum = 0L; var n = 0;
-                for (var i = 1; i <= 13; i++)
+                await Mem("minute 0"); var most = 0L; var sum = 0L; var n = 0; long Commit() { long c = Process.GetCurrentProcess().PrivateMemorySize64; foreach (var p in Engine.Env.GetProcessInfos()) try { c += Process.GetProcessById(p.ProcessId).PrivateMemorySize64; } catch { } return c >> 20; }
+                double Cpu() { var c = 0.0; foreach (var p in Engine.Env.GetProcessInfos()) try { c += Process.GetProcessById(p.ProcessId).TotalProcessorTime.TotalSeconds; } catch { } return c; } var c0 = Cpu(); var w0 = Stopwatch.StartNew(); var csum = 0L;
+                for (var i = 1; i <= 9; i++)
                 {
-                    for (var k = 0; k < 12; k++) { await Task.Delay(5000); var m = Engine.Memory() >> 20; most = Math.Max(most, m); if (i > 3) { sum += m; n++; } }
+                    for (var k = 0; k < 12; k++) { await Task.Delay(5000); var m = Engine.Memory() >> 20; most = Math.Max(most, m); if (i > 3) { sum += m; csum += Commit(); n++; } }
                     await Mem("minute " + i); var t = Stopwatch.StartNew();
                     if (way.Contains("gc")) await Task.WhenAny(Current.Core.CallDevToolsProtocolMethodAsync("HeapProfiler.collectGarbage", "{}"), Task.Delay(4000));
                     if (way.Contains("press")) await Task.WhenAny(Current.Core.CallDevToolsProtocolMethodAsync("Memory.simulatePressureNotification", "{\"level\":\"critical\"}"), Task.Delay(4000));
                     if (way.Contains("gc") || way.Contains("press")) { var ms = t.ElapsedMilliseconds; await Task.Delay(3000); say("Z load cleaned in " + ms + "ms, now " + (Engine.Memory() >> 20) + " MB"); }
                 }
-                say("Z weigh RESULT " + way + ": average " + sum / n + " MB, most " + most + " MB, screen " + SystemParameters.PrimaryScreenWidth + "x" + SystemParameters.PrimaryScreenHeight); say("Z load title " + Current.Title); say("Z ok   done"); return;
+                var cpu = (Cpu() - c0) / w0.Elapsed.TotalSeconds * 100;
+                var js = "(()=>{const r=[];for(let k=0;k<8;k++){const t=performance.now();let s=0;const m=new Map;for(let i=0;i<300000;i++){const o={a:i,b:'x'+i%997};m.set(o.b,(m.get(o.b)||0)+o.a);s+=Math.sqrt(i)*o.a%7}const a=Array.from({length:200000},(_,i)=>(i*7919)%100003).sort((x,y)=>x-y);JSON.parse(JSON.stringify([...m]));const d=document.createElement('div');d.innerHTML=Array.from({length:3000},(_,i)=>'<p class=c'+i%9+'><b>'+i+'</b></p>').join('');document.body.append(d);d.offsetHeight;d.remove();r.push(Math.round(performance.now()-t))}return r.join(' ')})()";
+                Navigate("https://example.com/?js"); await Task.Delay(6000); for (var i = 0; i < 3; i++) { say("Z speed scripts " + await Js(js)); await Task.Delay(1500); }
+                foreach (var u in new[] { "https://www.youtube.com/", "https://www.reddit.com/", "https://github.com/dotnet/wpf", "https://en.wikipedia.org/wiki/Formula_One" }) { var l = ""; for (var i = 0; i < 4; i++) { Navigate(u + (i % 2 == 0 ? "" : "?x=" + i)); await Task.Delay(11000); l += await Js("(()=>{const e=performance.getEntriesByType('navigation')[0];return Math.round(e.domContentLoadedEventEnd-e.responseStart)+'/'+Math.round(e.loadEventEnd-e.responseStart)})()") + " "; } say("Z speed page " + new Uri(u).Host + " " + l + (Engine.Memory() >> 20) + " MB"); }
+                say("Z weigh RESULT " + way + ": reserved " + csum / n + " MB, cpu " + cpu.ToString("0") + "% of a core, average " + sum / n + " MB, most " + most + " MB, screen " + SystemParameters.PrimaryScreenWidth + "x" + SystemParameters.PrimaryScreenHeight); say("Z load title " + Current.Title); say("Z ok   done"); return;
             }
             async Task Cdp(string m, string a) { await Task.WhenAny(Current.Core.CallDevToolsProtocolMethodAsync(m, a), Task.Delay(4000)); await Task.Delay(4000); }
             async Task Tidy() { if (!purge) return; await Cdp("HeapProfiler.collectGarbage", "{}"); await Cdp("Memory.simulatePressureNotification", "{\"level\":\"critical\"}"); }
