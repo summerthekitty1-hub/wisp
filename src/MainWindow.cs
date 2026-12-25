@@ -105,7 +105,7 @@ namespace Wisp
             SystemEvents.UserPreferenceChanged += Theme;
             sleeper.Tick += async (s, e) => await SleepOld(); sleeper.Start();
             sleeper.Tick += (s, e) => RestCaret(); StateChanged += (s, e) => { Current?.Seen(); Maximized(); }; SizeChanged += (s, e) => { Edges(); if (e.WidthChanged) FitAddress(); }; PreviewKeyDown += Keys; ComponentDispatcher.ThreadPreprocessMessage += RawKeys; Loaded += async (s, e) => await Begin(); Closing += Leaving;
-            Deactivated += (s, e) => { away = DateTime.UtcNow; CloseCards(); Play.Balance(); }; Activated += (s, e) => { Me = this; WarmSoon(); Play.Balance(); };
+            Deactivated += (s, e) => { Lower(); away = DateTime.UtcNow; CloseCards(); Play.Balance(); }; Activated += (s, e) => { Me = this; if (full) Above(); WarmSoon(); Play.Balance(); };
         }
 
         // An outline while you type; a new tab that just waits stays quiet
@@ -493,8 +493,16 @@ namespace Wisp
                 topRow.Visibility = Visibility.Visible; toolRow.Visibility = Bar || Side ? Visibility.Collapsed : Visibility.Visible; sideCol.Visibility = Side ? Visibility.Visible : Visibility.Collapsed; MarksBar();
                 Chrome(); Native.Bare(h, false); Frame(); if (WindowState == before) { root.Margin = hang; Native.PlaceAt(h, small); }
             }
-            root.UpdateLayout(); Maximized();
+            root.UpdateLayout(); Maximized(); if (on) Above(); else Lower();
         }
+        // Makes sure the taskbar really goes away: Windows is told again, and if that doesn't help the window stays on top for as long as it is the one in use
+        bool topped; int aboves;
+        async void Above()
+        {
+            var me = ++aboves; var h = new WindowInteropHelper(this).Handle;
+            for (var i = 0; i < 6; i++) { await Task.Delay(i < 3 ? 150 : 400); if (me != aboves || !full || !IsActive) return; if (topped || !Native.BarOver(h)) continue; if (i < 2) Native.Remind(h); else { topped = true; Native.Top(h, true); } }
+        }
+        void Lower() { aboves++; if (!topped) return; topped = false; Native.Top(new WindowInteropHelper(this).Handle, false); }
 
         async void Leaving(object s, System.ComponentModel.CancelEventArgs e)
         {

@@ -335,6 +335,19 @@ namespace Wisp
             int corner = on ? 1 : 0, line = -2; DwmSetWindowAttribute(h, 33, ref corner, 4); if (on) DwmSetWindowAttribute(h, 34, ref line, 4);
             try { if (bar == null) { bar = (ITaskbar)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("56FDF344-FD6D-11d0-958A-006097C9A090"))); bar.HrInit(); } bar.MarkFullscreenWindow(h, on); } catch (Exception e) { App.Log(e); }
         }
+        // Windows sometimes misses that a window covers the screen and leaves the taskbar on top of it
+        public static bool BarOver(IntPtr h)
+        {
+            if (!GetWindowRect(h, out var b)) return false; int x = (b.L + b.R) / 2, y = (b.T + b.B) / 2;
+            foreach (var c in new[] { new Spot { X = x, Y = b.B - 2 }, new Spot { X = x, Y = b.T + 1 }, new Spot { X = b.L + 1, Y = y }, new Spot { X = b.R - 2, Y = y } })
+            { var u = Under(c, IntPtr.Zero); if (u == h || u == IntPtr.Zero) continue; var n = new System.Text.StringBuilder(40); GetClassName(u, n, 40); if (n.ToString().EndsWith("TrayWnd")) return true; }
+            return false;
+        }
+        public static void Remind(IntPtr h) { try { bar?.MarkFullscreenWindow(h, false); bar?.MarkFullscreenWindow(h, true); } catch (Exception e) { App.Log(e); } }
+        [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+        // Above everything, or back to normal and behind the window in front if that is another one
+        public static void Top(IntPtr h, bool on) { var f = GetForegroundWindow(); SetWindowPos(h, on ? (IntPtr)(-1) : f != h && f != IntPtr.Zero && (GetWindowLong(f, -20) & 8) == 0 ? f : (IntPtr)(-2), 0, 0, 0, 0, 0x13); }
         // How far a maximized window hangs over the edges of its screen
         public static Thickness Overhang(IntPtr h, FrameworkElement e, double scale)
         {
