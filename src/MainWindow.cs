@@ -55,8 +55,8 @@ namespace Wisp
         public MainWindow(string[] links, bool another = false)
         {
             extra = another; if (Me == null) Me = this; All.Add(this); startLinks = links; engine = starting ?? (starting = Engine.Start()); if (!Store.Private && !extra) { Extensions.Preload(); Scripts.Load(); }
-            Title = "Diglett"; FontFamily = App.Font; FontSize = 14; MinWidth = 480; MinHeight = 320; UseLayoutRounding = true;
-            Icon = BitmapFrame.Create(new Uri("pack://application:,,,/Diglett;component/diglett.ico"));
+            Title = "Frostfox"; FontFamily = App.Font; FontSize = 14; MinWidth = 480; MinHeight = 320; UseLayoutRounding = true;
+            Icon = BitmapFrame.Create(new Uri("pack://application:,,,/Frostfox;component/frostfox.ico"));
             this.Res(BackgroundProperty, "Bar").Res(ForegroundProperty, "Ink");
             var spot = Store.Private || extra ? null : Store.Read<Store.Spot>("window.json");
             Width = Math.Min(1280, SystemParameters.WorkArea.Width * .9); Height = Math.Min(840, SystemParameters.WorkArea.Height * .9); WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -74,7 +74,7 @@ namespace Wisp
             download = Tool(I.Down, "Downloads (Ctrl+J)", () => OpenOwn("downloads")); download.Visibility = Visibility.Collapsed;
             menu = Tool(I.Menu, "Menu", MenuCard);
             sheets = Tool(I.Sheets, "All tabs", TabsCard); chip = Look.Button(null, "Choose where to search", ChipCard, double.NaN, 32, "Round"); chip.VerticalAlignment = VerticalAlignment.Center;
-            addExt = Look.Button(Look.Text("Add to Diglett", 13, "OnAccent"), "Add this extension to Diglett", async () => await AddExtension(Extensions.StoreId(Current?.Url), null), double.NaN, 28); addExt.Padding = new Thickness(12, 0, 12, 0); addExt.Margin = new Thickness(6, 0, 6, 0); addExt.SetResourceReference(BackgroundProperty, "Accent"); addExt.Visibility = Visibility.Collapsed;
+            addExt = Look.Button(Look.Text("Add to Frostfox", 13, "OnAccent"), "Add this extension to Frostfox", async () => await AddExtension(Extensions.StoreId(Current?.Url), null), double.NaN, 28); addExt.Padding = new Thickness(12, 0, 12, 0); addExt.Margin = new Thickness(6, 0, 6, 0); addExt.SetResourceReference(BackgroundProperty, "Accent"); addExt.Visibility = Visibility.Collapsed;
             min = Look.Button(Look.Icon(I.Min, 10, null, 11), "Minimize", () => WindowState = WindowState.Minimized, 46, 44, "Caption");
             max = Look.Button(Look.Icon(I.Max, 10, null, 11), "Maximize", () => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized, 46, 44, "Caption");
             shut = Look.Button(Look.Icon(I.X, 10, null, 11), "Close", Close, 46, 44, "Caption"); shut.Tag = "close";
@@ -166,7 +166,7 @@ namespace Wisp
         async Task Begin()
         {
             if (extra) { DownloadsChanged(); if (Tabs.Count == 0) Open(Pages.Start, true, null); return; }
-            var old = Store.Private ? null : Store.Read<List<Store.OpenTab>>("tabs.json"); if (old != null) foreach (var o in old) if (o.url?.StartsWith("wisp:") == true) o.url = "diglett:" + o.url.Substring(5); // from before the new name
+            var old = Store.Private ? null : Store.Read<List<Store.OpenTab>>("tabs.json"); if (old != null) foreach (var o in old) if (o.url != null) o.url = Regex.Replace(o.url, "^(wisp|diglett):", "frostfox:"); // from before the new name
             if (startLinks.Length > 0) OpenLinks(startLinks);
             else if (Store.Str("open") == "Last tabs" && old != null && old.Count > 0)
             {
@@ -175,7 +175,7 @@ namespace Wisp
             }
             else Open(Pages.Start, true, null);
             try { await engine; }
-            catch (Exception e) { App.Log(e); Look.Ask(this, "Diglett couldn't start its web engine", e.Message, "Close", null); Application.Current.Shutdown(); return; }
+            catch (Exception e) { App.Log(e); Look.Ask(this, "Frostfox couldn't start its web engine", e.Message, "Close", null); Application.Current.Shutdown(); return; }
 #if SELFTEST
             if (Environment.GetEnvironmentVariable("WISP_TEST") is string to && !Store.Private) _ = Check(to);
 #endif
@@ -333,7 +333,7 @@ namespace Wisp
             for (var i = 0; i < list.Count; i++)
                 if (i >= row.Children.Count || row.Children[i] != list[i]) { if (row.Children.Contains(list[i])) row.Children.Remove(list[i]); row.Children.Insert(i, list[i]); }
             strip.Wide = Bar; strip.InvalidateMeasure();
-            Title = Current == null ? "Diglett" : Current.Title + " - Diglett";
+            Title = Current == null ? "Frostfox" : Current.Title + " - Frostfox";
         }
         readonly Dictionary<Tab, KeyValuePair<string, FrameworkElement>> drawn = new Dictionary<Tab, KeyValuePair<string, FrameworkElement>>(); FrameworkElement barTab; Button plus;
         object SideNew() { var s = new StackPanel { Orientation = Orientation.Horizontal }; s.Children.Add(Look.Icon(I.Plus)); var t = Look.Text("New tab", 14, "Muted"); t.Margin = new Thickness(10, 0, 0, 0); s.Children.Add(t); return s; }
@@ -468,7 +468,7 @@ namespace Wisp
             addExt.Visibility = !Store.Private && Extensions.StoreId(t?.Url) is string id && Extensions.All.All(x => x.Id != id) ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        static string Shown(string url, bool whole) => url.StartsWith(Pages.Start) ? "" : url.StartsWith("diglett://") ? "diglett:" + Regex.Replace(url.Substring(10), "/?(#.*)?$", "") : whole ? url : Regex.Replace(url, "^https://(www\\.)?|/$", "");
+        static string Shown(string url, bool whole) => url.StartsWith(Pages.Start) ? "" : url.StartsWith("frostfox://") ? "frostfox:" + Regex.Replace(url.Substring(10), "/?(#.*)?$", "") : whole ? url : Regex.Replace(url, "^https://(www\\.)?|/$", "");
         void ShowAddress() { typing = false; address.Text = Current == null ? "" : Shown(Current.Url, false); address.CaretIndex = 0; address.ScrollToHome(); }
 
         // Full screen has two reasons: F11, and a page showing something (such as a video) on the whole screen
@@ -506,12 +506,12 @@ namespace Wisp
                 closing = true; if (!Store.Private) foreach (var t in Tabs) if (t.Url.StartsWith("http")) foreach (var w in All) if (w != this) w.closed.Push(new Store.OpenTab { title = t.Title, url = t.Url });
                 Stop(); Gone(); return;
             }
-            if (Tabs.Count > 1 && Store.On("warn") && Store.Str("open") != "Last tabs" && !Look.Ask(this, "Close " + Tabs.Count + " tabs?", "Diglett will close all of them.", "Close Diglett")) { e.Cancel = true; return; }
-            if (Downloads.Busy && !Look.Ask(this, "Stop the downloads?", "Files are still downloading. Closing Diglett stops them.", "Close Diglett")) { e.Cancel = true; return; }
+            if (Tabs.Count > 1 && Store.On("warn") && Store.Str("open") != "Last tabs" && !Look.Ask(this, "Close " + Tabs.Count + " tabs?", "Frostfox will close all of them.", "Close Frostfox")) { e.Cancel = true; return; }
+            if (Downloads.Busy && !Look.Ask(this, "Stop the downloads?", "Files are still downloading. Closing Frostfox stops them.", "Close Frostfox")) { e.Cancel = true; return; }
             if (!Store.Private)
             {
                 var r = RestoreBounds; if (!r.IsEmpty && !full) Store.Write("window.json", new Store.Spot { x = r.X, y = r.Y, w = r.Width, h = r.Height, max = WindowState == WindowState.Maximized });
-                Store.Write("tabs.json", Tabs.Where(t => t.Url.StartsWith("http") || t.Url.StartsWith("diglett:")).Select(t => new Store.OpenTab { title = t.Title, url = t.Url, active = t == Current }).ToList());
+                Store.Write("tabs.json", Tabs.Where(t => t.Url.StartsWith("http") || t.Url.StartsWith("frostfox:")).Select(t => new Store.OpenTab { title = t.Title, url = t.Url, active = t == Current }).ToList());
             }
             closing = true; SystemEvents.UserPreferenceChanged -= Theme;
             if (!Store.Private && (Store.On("clear") || Store.On("clearCookies")) && Engine.Started)
@@ -536,7 +536,7 @@ namespace Wisp
         {
             text = (text ?? "").Trim(); guessed = false;
             if (text == "") return Pages.Start;
-            if (Regex.IsMatch(text, "^(wisp|diglett):/*[a-z]+/?$")) return "diglett://" + Regex.Replace(text, "^(wisp|diglett):/*|/$", "") + "/";
+            if (Regex.IsMatch(text, "^(wisp|diglett|frostfox):/*[a-z]+/?$")) return "frostfox://" + Regex.Replace(text, "^(wisp|diglett|frostfox):/*|/$", "") + "/";
             if (Regex.IsMatch(text, @"^(https?|file|chrome-extension|view-source|about|edge):", RegexOptions.IgnoreCase) && !text.Contains(" ")) return text;
             if (Regex.IsMatch(text, @"^[a-z]:\\", RegexOptions.IgnoreCase) && File.Exists(text)) return new Uri(text).AbsoluteUri;
             if (Regex.IsMatch(text, @"^(localhost|\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:]+\])(:\d+)?([/?#]\S*)?$", RegexOptions.IgnoreCase)) return "http://" + text;
@@ -657,10 +657,10 @@ namespace Wisp
 
         public void OpenOwn(string page)
         {
-            CloseCards(); var url = "diglett://" + page + "/"; var t = Tabs.FirstOrDefault(x => x.Url.StartsWith(url));
+            CloseCards(); var url = "frostfox://" + page + "/"; var t = Tabs.FirstOrDefault(x => x.Url.StartsWith(url));
             if (t != null) Show(t); else if (Current != null && Current.Url.StartsWith(Pages.Start)) Current.Go(url); else Open(url, true, Current);
         }
-        void NewPrivate() { CloseCards(); try { Process.Start(Path.Combine(Store.AppDir, "Diglett.exe"), "--private"); } catch (Exception e) { App.Log(e); } }
+        void NewPrivate() { CloseCards(); try { Process.Start(Path.Combine(Store.AppDir, "Frostfox.exe"), "--private"); } catch (Exception e) { App.Log(e); } }
 
         // ---------- cards ----------
         public void Refocus() { Update(); }

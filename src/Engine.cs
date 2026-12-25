@@ -37,7 +37,7 @@ namespace Wisp
 #if SELFTEST
             if (Environment.GetEnvironmentVariable("WISP_FLAGS") is string more && more.Trim() != "") { flags.Clear(); flags.Add(more); }
 #endif
-            var scheme = new CoreWebView2CustomSchemeRegistration("diglett") { TreatAsSecure = true, HasAuthorityComponent = true };
+            var scheme = new CoreWebView2CustomSchemeRegistration("frostfox") { TreatAsSecure = true, HasAuthorityComponent = true };
             var opt = new CoreWebView2EnvironmentOptions(string.Join(" ", flags), null, null, false, new List<CoreWebView2CustomSchemeRegistration> { scheme }) { AreBrowserExtensionsEnabled = true };
             Extensions.SwapUpdates();
             Env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Store.Data, "Profile"), opt);
@@ -60,7 +60,7 @@ namespace Wisp
             catch (Exception e) { App.Log(e); }
         }
 
-        // Memory used by Diglett and all of its web processes, counted the way Task Manager does
+        // Memory used by Frostfox and all of its web processes, counted the way Task Manager does
         public static long Memory()
         {
             long sum = 0;
@@ -100,7 +100,7 @@ namespace Wisp
 
         public static async Task Start()
         {
-            // Early versions of Diglett came with uBlock built in. Take that copy out.
+            // Early versions of Frostfox came with uBlock built in. Take that copy out.
             foreach (var old in saved.Where(s => s.Value.folder.EndsWith("\\ublock")).Select(s => s.Key).ToList()) { try { await (await Real(old)).RemoveAsync(); } catch { } saved.Remove(old); Save(); }
             await Refresh();
         }
@@ -185,7 +185,7 @@ namespace Wisp
                         if (name.ToString() == id) key = Convert.ToBase64String(pub);
                     }
                 }
-            if (key == null) throw new Exception("The extension file doesn't match the one you picked, so Diglett didn't add it.");
+            if (key == null) throw new Exception("The extension file doesn't match the one you picked, so Frostfox didn't add it.");
             if (Directory.Exists(to)) Directory.Delete(to, true);
             Directory.CreateDirectory(to); var root = Path.GetFullPath(to) + "\\"; long size = 0;
             using (var zip = new ZipArchive(new MemoryStream(crx, 12 + head, crx.Length - 12 - head)))
@@ -291,7 +291,7 @@ if(self.document){T.create=(o,cb)=>{open(new URL((o&&o.url)||'about:blank',locat
         public static void Pin(Ext e, bool on) { e.Pinned = saved[e.Id].pinned = on; Save(); Changed?.Invoke(); }
         public static void Drop(string folder) { try { if (folder.StartsWith(Dir)) Directory.Delete(folder, true); } catch { } }
 
-        // New versions are downloaded while Diglett runs and swapped in at the next start
+        // New versions are downloaded while Frostfox runs and swapped in at the next start
         public static void SwapUpdates()
         {
             if (Store.Private || !Directory.Exists(Dir)) return;

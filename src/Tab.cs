@@ -23,13 +23,13 @@ namespace Wisp
         public event Action<Tab> Changed;
         Task making;
         bool ours, tryPlain;
-        // A page Diglett thinks is next. It opens out of sight in an empty tab and is shown if it turns out to be right.
+        // A page Frostfox thinks is next. It opens out of sight in an empty tab and is shown if it turns out to be right.
         string guess, wanted; bool guessDone, guessOk, stale, unsaid; ulong nav;
         // A picture of the page from before it was let go of. It shows while the page loads again.
         byte[] shot; int scroll; bool again, leaving; Image still; DateTime shown;
 
         public CoreWebView2 Core => View?.CoreWebView2;
-        public bool Internal => Url.StartsWith("diglett:");
+        public bool Internal => Url.StartsWith("frostfox:");
         public MainWindow Win = MainWindow.Me; // the window this tab is in right now
         public bool Active => Win.Current == this;
         public bool Fresh; // the engine is warmed up for this tab, but no page has opened yet
@@ -58,11 +58,11 @@ namespace Wisp
             Engine.Tune(); if (!Engine.Started) { Engine.Started = true; LoadExtensions(); }
             v.ZoomFactor = double.Parse(Store.Str("zoom").TrimEnd('%')) / 100;
             s.IsSwipeNavigationEnabled = false; c.IsMuted = Muted;
-            c.AddWebResourceRequestedFilter("diglett://*", CoreWebView2WebResourceContext.All);
+            c.AddWebResourceRequestedFilter("frostfox://*", CoreWebView2WebResourceContext.All);
             c.WebResourceRequested += Pages.Serve;
-            c.WebMessageReceived += (o, e) => { if (e.Source.StartsWith("diglett://")) Pages.Message(this, e.WebMessageAsJson); };
+            c.WebMessageReceived += (o, e) => { if (e.Source.StartsWith("frostfox://")) Pages.Message(this, e.WebMessageAsJson); };
             if (Store.On("early")) _ = c.AddScriptToExecuteOnDocumentCreatedAsync(Early);
-            c.WebMessageReceived += (o, e) => { if (!e.Source.StartsWith("diglett:")) Scripts.Got(this, e.Source, e, c.PostWebMessageAsJson); };
+            c.WebMessageReceived += (o, e) => { if (!e.Source.StartsWith("frostfox:")) Scripts.Got(this, e.Source, e, c.PostWebMessageAsJson); };
             c.FrameCreated += (o, e) => { var f = e.Frame; try { f.WebMessageReceived += (a, b) => Scripts.Got(this, b.Source, b, j => { if (f.IsDestroyed() == 0) f.PostWebMessageAsJson(j); }); } catch (Exception x) { App.Log(x); } };
             await Scripts.Attach(c); if (View != v) return;
             c.BasicAuthenticationRequested += (o, e) => { if (guess != null) e.Cancel = true; };
@@ -168,11 +168,11 @@ namespace Wisp
                 wanted = null; var had = guess; guess = null; if (url != Url) Uncover();
                 if (had != null && had == url && Core != null && (!guessDone || guessOk)) { Adopt(url); return; }
                 if (had != null && Core != null) { stale = true; unsaid = !had.EndsWith("/generate_204"); Core.IsMuted = Muted; var v = View; _ = Win.Dispatcher.InvokeAsync(async () => { await Task.Delay(5000); if (View == v) Said(); }); }
-                ours = url.StartsWith("diglett:"); Url = url;
+                ours = url.StartsWith("frostfox:"); Url = url;
                 if (OnStart) { Title = "New tab"; Icon = null; Tell(); return; }
                 Fresh = false; began = true; Tell();
                 await Ready(); if (Core == null) return;
-                ours = url.StartsWith("diglett:"); Fresh = false; Core.Navigate(url); Place(); Tell();
+                ours = url.StartsWith("frostfox:"); Fresh = false; Core.Navigate(url); Place(); Tell();
                 if (Active && !url.StartsWith(Pages.Start)) Win.FocusPage(this);
             }
             catch (Exception e) { App.Log(e); }
@@ -184,8 +184,8 @@ namespace Wisp
         {
             if (guess == null && Scripts.IsLink(e.Uri)) { e.Cancel = true; Scripts.Install(e.Uri); return; }
             Scripts.Commands.GetOrCreateValue(this).Clear(); nav = e.NavigationId; if (e.IsUserInitiated) asked = null; if (guess != null) { if (!e.Uri.StartsWith("http")) e.Cancel = true; return; }
-            // Websites can't open Diglett's own pages
-            if (e.Uri.StartsWith("diglett:") && !ours && !Internal && e.NavigationKind != CoreWebView2NavigationKind.BackOrForward) { e.Cancel = true; return; }
+            // Websites can't open Frostfox's own pages
+            if (e.Uri.StartsWith("frostfox:") && !ours && !Internal && e.NavigationKind != CoreWebView2NavigationKind.BackOrForward) { e.Cancel = true; return; }
             ours = false; Loading = true; if (e.NavigationKind != CoreWebView2NavigationKind.Reload) talking = false; Tell();
         }
 
@@ -330,7 +330,7 @@ namespace Wisp
         // Full screen: square corners, no border, and the taskbar steps back
         public static void Bare(IntPtr h, bool on)
         {
-            // A maximized window with a title bar is never let over the taskbar. Without one it is, and nobody sees the difference as Diglett draws its own.
+            // A maximized window with a title bar is never let over the taskbar. Without one it is, and nobody sees the difference as Frostfox draws its own.
             var style = GetWindowLong(h, -16); if (on && (style & 0x1000000) != 0) { SetWindowLong(h, -16, style & ~0xC00000); untitled.Add(h); } else if (!on && untitled.Remove(h)) SetWindowLong(h, -16, style | 0xC00000);
             int corner = on ? 1 : 0, line = -2; DwmSetWindowAttribute(h, 33, ref corner, 4); if (on) DwmSetWindowAttribute(h, 34, ref line, 4);
             try { if (bar == null) { bar = (ITaskbar)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("56FDF344-FD6D-11d0-958A-006097C9A090"))); bar.HrInit(); } bar.MarkFullscreenWindow(h, on); } catch (Exception e) { App.Log(e); }

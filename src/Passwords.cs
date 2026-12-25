@@ -108,7 +108,7 @@ const find=auto=>{const all=deep(document).filter(e=>!e.disabled&&!e.readOnly&&e
 if(auto&&p&&(ps.length>1||/new-password/.test(p.autocomplete)))return{};
 if(p){const near=all.filter(e=>name(e)&&(!p.form||e.form===p.form)),before=near.filter(e=>p.compareDocumentPosition(e)&2);u=before.find(e=>/username|email/.test(e.autocomplete))||before.pop()}
 else u=all.find(e=>name(e)&&/\busername\b/.test(e.autocomplete))||all.find(e=>name(e)&&(/user|login|identifier/i.test(words(e))||(e.type==='email'||/e-?mail/i.test(words(e)))&&(!auto||/log-?_?in|sign-?_?in|auth|account|sso/i.test(location.href)&&!/sign-?_?up|register|join/i.test(location.href)))&&!/search|newsletter/i.test(words(e)));return{u,p}};
-const key=Symbol.for('diglett'),done=window[key]||Object.defineProperty(window,key,{value:new WeakSet})[key];";
+const key=Symbol.for('frostfox'),done=window[key]||Object.defineProperty(window,key,{value:new WeakSet})[key];";
 
         // Waits for a sign-in form to show up, now or later, and fills it in. Only sites with a saved login get this.
         public static async void Watch(Tab t, Func<bool> here)

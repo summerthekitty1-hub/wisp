@@ -12,10 +12,10 @@ using Microsoft.Win32;
 
 namespace Wisp
 {
-    // Diglett's own pages: diglett://start, settings, history, bookmarks, downloads and extensions
+    // Frostfox's own pages: frostfox://start, settings, history, bookmarks, downloads and extensions
     static class Pages
     {
-        public const string Start = "diglett://start/";
+        public const string Start = "frostfox://start/";
         static string page;
         static string IconDir => Path.Combine(Store.Data, "icons");
 
@@ -28,7 +28,7 @@ namespace Wisp
 
         public static void Serve(object o, CoreWebView2WebResourceRequestedEventArgs e)
         {
-            var u = new Uri(e.Request.Uri); if (u.Scheme != "diglett") return;
+            var u = new Uri(e.Request.Uri); if (u.Scheme != "frostfox") return;
             Stream body = null; var type = "text/html; charset=utf-8";
             if (u.AbsolutePath.StartsWith("/icon/"))
             {
@@ -92,7 +92,7 @@ namespace Wisp
                     case "go": win.Navigate(S("q")); break;
                     case "open": win.Open(S("url"), true, t); break;
                     case "default": System.Diagnostics.Process.Start("ms-settings:defaultapps"); break;
-                    case "folder": { var d = new System.Windows.Forms.FolderBrowserDialog { Description = "Where should Diglett save files?" }; if (d.ShowDialog() == System.Windows.Forms.DialogResult.OK) Store.Set("folder", d.SelectedPath); break; }
+                    case "folder": { var d = new System.Windows.Forms.FolderBrowserDialog { Description = "Where should Frostfox save files?" }; if (d.ShowDialog() == System.Windows.Forms.DialogResult.OK) Store.Set("folder", d.SelectedPath); break; }
                     case "wallpaper": StartPage.Choose(win); break;
                     case "import": Import(); break;
                     case "script-on": { var s = Scripts.All.FirstOrDefault(a => a.id == S("id")); if (s != null) await Scripts.Turn(s, (bool)m["v"]); break; }
@@ -104,7 +104,7 @@ namespace Wisp
                     case "pw-page": win.OpenOwn("passwords"); break;
                     case "pw-import": ImportPasswords(); break;
                     case "pw-remove": Passwords.Remove(S("id")); Refresh(); win.Refocus(); break;
-                    case "pw-clear": if (Look.Ask(win, "Delete all saved logins?", "This removes every login you imported into Diglett. It can't be undone. Your other browsers keep theirs.", "Delete all")) { Passwords.Clear(); Refresh(); win.Refocus(); } break;
+                    case "pw-clear": if (Look.Ask(win, "Delete all saved logins?", "This removes every login you imported into Frostfox. It can't be undone. Your other browsers keep theirs.", "Delete all")) { Passwords.Clear(); Refresh(); win.Refocus(); } break;
                     case "unmark": Store.RemoveMark(S("url")); break;
                     case "clear": if (Look.Ask(win, "Clear browsing data?", "This deletes your history, cookies and saved website files. You'll be signed out of websites. It can't be undone.", "Clear data")) { await Clear(true, true); } break;
                     case "history": { var q = (S("q") ?? "").ToLowerInvariant(); var hit = Store.History.Where(h => q == "" || h.title.ToLowerInvariant().Contains(q) || h.url.ToLowerInvariant().Contains(q)).Take(300); t.Core?.PostWebMessageAsJson(Store.Json.Serialize(new { history = hit })); break; }
@@ -113,7 +113,7 @@ namespace Wisp
                     case "ext-on": if (x != null) await Extensions.Enable(x, (bool)m["v"]); break;
                     case "ext-pin": if (x != null) Extensions.Pin(x, (bool)m["v"]); break;
                     case "ext-options": if (x?.Options != null) win.Open($"chrome-extension://{x.Id}/{x.Options.TrimStart('/')}", true, t); break;
-                    case "ext-remove": if (x != null && Look.Ask(win, "Remove " + x.Name + "?", "The extension and its settings are deleted from Diglett.", "Remove")) await Extensions.Remove(x); break;
+                    case "ext-remove": if (x != null && Look.Ask(win, "Remove " + x.Name + "?", "The extension and its settings are deleted from Frostfox.", "Remove")) await Extensions.Remove(x); break;
                     case "ext-folder": { var d = new System.Windows.Forms.FolderBrowserDialog { Description = "Pick the extension's folder (the one with manifest.json in it)" }; if (d.ShowDialog() == System.Windows.Forms.DialogResult.OK) await win.AddExtension(null, d.SelectedPath); break; }
                 }
             }
@@ -148,7 +148,7 @@ namespace Wisp
         static void Added(List<Store.Mark> found, int added, string from)
         {
             if (added > 0) MainWindow.Me.MarkIcons();
-            Look.Ask(MainWindow.Me, found.Count == 0 ? "No bookmarks found" : added == 0 ? "You already have these" : added + (added == 1 ? " bookmark added" : " bookmarks added"), found.Count == 0 ? "There are no bookmarks in " + from + "." : added == 0 ? "Every bookmark in " + from + " is already in Diglett." : (found.Count > added ? found.Count - added + " more were already in Diglett or saved twice. " : "") + "They're on the bookmarks bar and in Bookmarks, in the same folders as before.", "OK", null);
+            Look.Ask(MainWindow.Me, found.Count == 0 ? "No bookmarks found" : added == 0 ? "You already have these" : added + (added == 1 ? " bookmark added" : " bookmarks added"), found.Count == 0 ? "There are no bookmarks in " + from + "." : added == 0 ? "Every bookmark in " + from + " is already in Frostfox." : (found.Count > added ? found.Count - added + " more were already in Frostfox or saved twice. " : "") + "They're on the bookmarks bar and in Bookmarks, in the same folders as before.", "OK", null);
             Refresh(); MainWindow.Me.Refocus();
         }
         // Copies the bookmarks straight from another browser on this PC

@@ -8,15 +8,15 @@ using System.Windows.Threading;
 
 namespace Wisp
 {
-    // Everything Diglett remembers: settings, bookmarks, history and open tabs.
+    // Everything Frostfox remembers: settings, bookmarks, history and open tabs.
     static class Store
     {
         public static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue, RecursionLimit = 100 };
         public static readonly string AppDir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
         public static readonly string Version = Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
         public static bool Private;
-        // Diglett used to be called Wisp. Anyone who had it then keeps their folder, so nothing gets lost or signed out.
-        static string Home() { var at = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData); var old = Path.Combine(at, "Wisp"); return File.Exists(Path.Combine(old, "settings.json")) || Directory.Exists(Path.Combine(old, "Profile")) ? old : Path.Combine(at, "Diglett"); }
+        // Frostfox used to be called Wisp, then Diglett. Anyone who had it then keeps their folder, so nothing gets lost or signed out.
+        static string Home() { var at = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData); foreach (var n in new[] { "Wisp", "Diglett" }) { var old = Path.Combine(at, n); if (File.Exists(Path.Combine(old, "settings.json")) || Directory.Exists(Path.Combine(old, "Profile"))) return old; } return Path.Combine(at, "Frostfox"); }
         public static string Main = Home();
         public static string Data = Main;
 

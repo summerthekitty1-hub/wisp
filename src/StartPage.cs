@@ -33,7 +33,7 @@ namespace Wisp
         // The icon file holds several sizes
         static ImageSource Sharpest()
         {
-            var d = BitmapDecoder.Create(new Uri("pack://application:,,,/Diglett;component/diglett.ico"), BitmapCreateOptions.None, BitmapCacheOption.OnLoad); BitmapSource f = d.Frames.OrderBy(x => x.PixelWidth >= 124 ? x.PixelWidth : 9999 - x.PixelWidth).First(); if (f.PixelWidth > 130) f = new CachedBitmap(new TransformedBitmap(f, new ScaleTransform(124.0 / f.PixelWidth, 124.0 / f.PixelHeight)), BitmapCreateOptions.None, BitmapCacheOption.OnLoad); f.Freeze(); return f;
+            var d = BitmapDecoder.Create(new Uri("pack://application:,,,/Frostfox;component/frostfox.ico"), BitmapCreateOptions.None, BitmapCacheOption.OnLoad); BitmapSource f = d.Frames.OrderBy(x => x.PixelWidth >= 124 ? x.PixelWidth : 9999 - x.PixelWidth).First(); if (f.PixelWidth > 130) f = new CachedBitmap(new TransformedBitmap(f, new ScaleTransform(124.0 / f.PixelWidth, 124.0 / f.PixelHeight)), BitmapCreateOptions.None, BitmapCacheOption.OnLoad); f.Freeze(); return f;
         }
 
         public StartPage()
@@ -51,9 +51,9 @@ namespace Wisp
             clock.HorizontalAlignment = HorizontalAlignment.Center; clock.Margin = new Thickness(0, 0, 0, 18);
             var all = new StackPanel { VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(24, 98, 24, 24) }; all.Children.Add(clock); all.Children.Add(find); all.Children.Add(area); area.Child = tiles;
             area.MouseEnter += (s, e) => ShowPlus(); area.MouseLeave += (s, e) => ShowPlus();
-            if (Store.Private) { var t = Look.Text("Diglett forgets this window\u2019s history, cookies and logins when you close it. Files you download stay, and websites and your internet provider can still see what you visit.", 14, "Muted"); t.TextWrapping = TextWrapping.Wrap; t.TextAlignment = TextAlignment.Center; t.MaxWidth = 380; t.LineHeight = 21; t.Margin = new Thickness(0, 34, 0, 0); all.Children.Add(t); }
+            if (Store.Private) { var t = Look.Text("Frostfox forgets this window\u2019s history, cookies and logins when you close it. Files you download stay, and websites and your internet provider can still see what you visit.", 14, "Muted"); t.TextWrapping = TextWrapping.Wrap; t.TextAlignment = TextAlignment.Center; t.MaxWidth = 380; t.LineHeight = 21; t.Margin = new Thickness(0, 34, 0, 0); all.Children.Add(t); }
             Children.Add(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Content = all, Focusable = false });
-            var pic = new Image { Source = Sharpest(), Width = 62, Height = 62 }; RenderOptions.SetBitmapScalingMode(pic, BitmapScalingMode.HighQuality); logo.Children.Add(pic); var name = Look.Text("Diglett", 31, "Ink", FontWeights.SemiBold); name.Margin = new Thickness(14, 0, 0, 3); logo.Children.Add(name); Children.Add(logo);
+            var pic = new Image { Source = Sharpest(), Width = 62, Height = 62 }; RenderOptions.SetBitmapScalingMode(pic, BitmapScalingMode.HighQuality); logo.Children.Add(pic); var name = Look.Text("Frostfox", 31, "Ink", FontWeights.SemiBold); name.Margin = new Thickness(14, 0, 0, 3); logo.Children.Add(name); Children.Add(logo);
             pen = Look.Button(Look.Icon(Look.Icons.Pen, 16), "Customize this page", Customize, 36, 36, "Full"); pen.HorizontalAlignment = HorizontalAlignment.Right; pen.VerticalAlignment = VerticalAlignment.Bottom; pen.Margin = new Thickness(0, 0, 19, 19); pen.SetResourceReference(Control.BackgroundProperty, "Accent"); pen.SetResourceReference(Control.ForegroundProperty, "OnAccent"); pen.IsTabStop = false; if (!Store.Private) Children.Add(pen);
             tick.Tick += (s, e) => Time();
             IsVisibleChanged += (s, e) => { if (IsVisible) { box.Text = ""; Fill(); } else { tick.Stop(); Forget(); } };
@@ -72,7 +72,7 @@ namespace Wisp
                 if (w == "Stars")
                 {
                     // One small picture with few colors, repeated: a megabyte instead of the fifteen a full screen one takes
-                    if (stars == null) { var p = new BitmapImage(); p.BeginInit(); p.UriSource = new Uri("pack://application:,,,/Diglett;component/pages/stars.png"); p.CreateOptions = BitmapCreateOptions.PreservePixelFormat; p.CacheOption = BitmapCacheOption.OnLoad; p.EndInit(); p.Freeze(); stars = new ImageBrush(p) { TileMode = TileMode.Tile, ViewportUnits = BrushMappingMode.Absolute, Viewport = new Rect(0, 0, 1024, 1024) }; stars.Freeze(); }
+                    if (stars == null) { var p = new BitmapImage(); p.BeginInit(); p.UriSource = new Uri("pack://application:,,,/Frostfox;component/pages/stars.png"); p.CreateOptions = BitmapCreateOptions.PreservePixelFormat; p.CacheOption = BitmapCacheOption.OnLoad; p.EndInit(); p.Freeze(); stars = new ImageBrush(p) { TileMode = TileMode.Tile, ViewportUnits = BrushMappingMode.Absolute, Viewport = new Rect(0, 0, 1024, 1024) }; stars.Freeze(); }
                     Background = stars; return;
                 }
                 var m = new BitmapImage(); m.BeginInit(); m.UriSource = new Uri(Own); m.CreateOptions = BitmapCreateOptions.IgnoreImageCache | BitmapCreateOptions.PreservePixelFormat; m.CacheOption = BitmapCacheOption.OnLoad; m.EndInit(); m.Freeze(); var b = new ImageBrush(m) { Stretch = Stretch.UniformToFill }; b.Freeze(); Background = b;
@@ -98,7 +98,7 @@ namespace Wisp
             var s = new StackPanel(); var h = Look.Text("Background", 12.5, "Muted"); h.Margin = new Thickness(6, 4, 0, 2); s.Children.Add(h);
             var win = MainWindow.Me; void Again(Action a) { a(); win.CloseCards(); Customize(); }
             s.Children.Add(Look.Choice(new[] { "Stars", "Plain", "My picture" }, Store.Str("wallpaper"), v => { if (v == "My picture" && !File.Exists(Own)) { win.CloseCards(); Choose(win); } else Again(() => Store.Set("wallpaper", v)); })); s.Children.Add(Look.Row("Choose a picture\u2026", "", () => { win.CloseCards(); Choose(win); })); s.Children.Add(Look.Rule());
-            foreach (var o in new[] { Tuple.Create("pins", "Shortcuts"), Tuple.Create("finder", "Search box"), Tuple.Create("clock", "Clock"), Tuple.Create("logo", "Diglett name") }) s.Children.Add(Look.Switch(o.Item2, Store.On(o.Item1), v => Again(() => Store.Set(o.Item1, v))));
+            foreach (var o in new[] { Tuple.Create("pins", "Shortcuts"), Tuple.Create("finder", "Search box"), Tuple.Create("clock", "Clock"), Tuple.Create("logo", "Frostfox name") }) s.Children.Add(Look.Switch(o.Item2, Store.On(o.Item1), v => Again(() => Store.Set(o.Item1, v))));
             win.PopUp(pen, s, 290);
         }
 

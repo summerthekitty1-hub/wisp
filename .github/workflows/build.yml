@@ -1,4 +1,4 @@
-name: Build Diglett
+name: Build Frostfox
 on:
   push: { branches: [main] }
   workflow_dispatch:
@@ -7,22 +7,22 @@ jobs:
   build:
     runs-on: windows-latest
     timeout-minutes: 50
-    env: { WISP_VERSION: 0.11.0 }
+    env: { WISP_VERSION: 0.12.0 }
     steps:
       - uses: actions/checkout@v4
       - name: Build
         shell: pwsh
         run: |
-          dotnet build Diglett.csproj -c Release -p:Version=$env:WISP_VERSION -o app; if ($LASTEXITCODE) { exit 1 }
+          dotnet build Frostfox.csproj -c Release -p:Version=$env:WISP_VERSION -o app; if ($LASTEXITCODE) { exit 1 }
           Remove-Item -Recurse -Force obj
-          dotnet build Diglett.csproj -c Release -p:Version=$env:WISP_VERSION -p:SelfTest=true -o test; if ($LASTEXITCODE) { exit 1 }
+          dotnet build Frostfox.csproj -c Release -p:Version=$env:WISP_VERSION -p:SelfTest=true -o test; if ($LASTEXITCODE) { exit 1 }
           Get-ChildItem app | Format-Table Name,Length
       - name: Try it out
         shell: pwsh
         run: |
           $env:WISP_TEST = "$pwd\shots"; New-Item -ItemType Directory shots -Force | Out-Null
-          $p = Start-Process test/Diglett.exe -PassThru
-          if (-not $p.WaitForExit(560000)) { 'TIMED OUT' | Add-Content shots/log.txt; Stop-Process -Name Diglett -Force }
+          $p = Start-Process test/Frostfox.exe -PassThru
+          if (-not $p.WaitForExit(560000)) { 'TIMED OUT' | Add-Content shots/log.txt; Stop-Process -Name Frostfox -Force }
           Copy-Item "$env:TEMP\wisp-selftest\errors.txt" shots/errors.txt -ErrorAction Ignore
           Get-WinEvent -FilterHashtable @{LogName='Application';ProviderName='.NET Runtime'} -MaxEvents 3 -ErrorAction Ignore | ForEach-Object Message | Set-Content shots/crash.txt
           Get-Content shots/log.txt, shots/errors.txt, shots/crash.txt -ErrorAction Ignore
@@ -30,10 +30,10 @@ jobs:
         shell: pwsh
         run: |
           if (-not (Test-Path 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe')) { choco install innosetup -y --no-progress }
-          & 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe' /Q installer\diglett.iss; if ($LASTEXITCODE) { exit 1 }
+          & 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe' /Q installer\frostfox.iss; if ($LASTEXITCODE) { exit 1 }
           Get-Item out/* | Format-Table Name,Length
       - uses: actions/upload-artifact@v4
-        with: { name: Diglett-Setup, path: out/Diglett-Setup.exe }
+        with: { name: Frostfox-Setup, path: out/Frostfox-Setup.exe }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: test-results, path: shots }
@@ -41,31 +41,31 @@ jobs:
         shell: bash
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          sha256sum out/Diglett-Setup.exe
-          gh release view "v$WISP_VERSION" >/dev/null 2>&1 || gh release create "v$WISP_VERSION" --title "Diglett $WISP_VERSION" --notes "Download Diglett-Setup.exe and open it."
-          gh release upload "v$WISP_VERSION" out/Diglett-Setup.exe --clobber
+          sha256sum out/Frostfox-Setup.exe
+          gh release view "v$WISP_VERSION" >/dev/null 2>&1 || gh release create "v$WISP_VERSION" --title "Frostfox $WISP_VERSION" --notes "Download Frostfox-Setup.exe and open it."
+          gh release upload "v$WISP_VERSION" out/Frostfox-Setup.exe --clobber
       - name: Try the installer
         shell: pwsh
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          gh release download v0.10.2 -p Diglett-Setup.exe -D prev; Start-Process prev/Diglett-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
+          gh release download v0.11.0 -p Diglett-Setup.exe -D prev; Start-Process prev/Diglett-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
           $e = "$env:LOCALAPPDATA\Programs\Diglett\Diglett.exe"; Start-Process $e; Start-Sleep 12; Start-Process $e 'https://example.com/'; Start-Sleep 4; Start-Process $e 'https://example.org/'; Start-Sleep 6 # left open on purpose, with several tabs
           "BEFORE UPDATE " + (Get-Item $e).VersionInfo.ProductVersion + " " + (Get-Content "$env:LOCALAPPDATA\Diglett\extensions.json" -ErrorAction Ignore) | Tee-Object -Append shots/log.txt
           $w = @(Get-Process Diglett -ErrorAction Ignore).Count; $t = Get-Date
-          $i = Start-Process out/Diglett-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES' -PassThru; if (-not $i.WaitForExit(90000)) { 'FAIL installer hangs' | Tee-Object -Append shots/log.txt; exit 1 }
-          "UPDATE WHILE OPEN: $w running before, $(@(Get-Process Diglett -ErrorAction Ignore).Count) after, exit code $($i.ExitCode), $([int]((Get-Date) - $t).TotalSeconds) seconds" | Tee-Object -Append shots/log.txt; if ($i.ExitCode -or (Get-Item $e).VersionInfo.ProductVersion -notlike "$env:WISP_VERSION*") { 'FAIL not updated' | Tee-Object -Append shots/log.txt; exit 1 }
-          $e = "$env:LOCALAPPDATA\Programs\Diglett\Diglett.exe"; $p = Start-Process $e -PassThru; Start-Sleep 20
+          $i = Start-Process out/Frostfox-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES' -PassThru; if (-not $i.WaitForExit(90000)) { 'FAIL installer hangs' | Tee-Object -Append shots/log.txt; exit 1 }
+          "UPDATE WHILE OPEN: $w running before, $(@(Get-Process Frostfox,Diglett -ErrorAction Ignore).Count) after, exit code $($i.ExitCode), $([int]((Get-Date) - $t).TotalSeconds) seconds" | Tee-Object -Append shots/log.txt; $e = "$env:LOCALAPPDATA\Programs\Diglett\Frostfox.exe"; if ($i.ExitCode -or (Get-Item $e).VersionInfo.ProductVersion -notlike "$env:WISP_VERSION*") { 'FAIL not updated' | Tee-Object -Append shots/log.txt; exit 1 }
+          $e = "$env:LOCALAPPDATA\Programs\Diglett\Frostfox.exe"; $p = Start-Process $e -PassThru; Start-Sleep 20
           $p.Refresh(); "INSTALLED running=$(-not $p.HasExited) title=$($p.MainWindowTitle)" | Tee-Object -Append shots/log.txt
           "AFTER UPDATE " + (Get-Item $e).VersionInfo.ProductVersion + " " + (Get-Content "$env:LOCALAPPDATA\Diglett\extensions.json" -ErrorAction Ignore) + " old blocker folder: " + (Test-Path "$env:LOCALAPPDATA\Programs\Diglett\ublock") | Tee-Object -Append shots/log.txt
           Get-Content "$env:LOCALAPPDATA\Diglett\errors.txt" -ErrorAction Ignore | Tee-Object -Append shots/log.txt
-          "LEFTOVERS old exe $(Test-Path "$env:LOCALAPPDATA\Programs\Wisp\Wisp.exe") old shortcut $(Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Wisp.lnk") new shortcut $(Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Diglett.lnk") data $(Get-ChildItem $env:LOCALAPPDATA -Directory | Where-Object Name -match '^(Wisp|Diglett)$' | ForEach-Object Name)" | Tee-Object -Append shots/log.txt
-          $n = @(Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'msedgewebview2.exe' -and $_.CommandLine -match '(Wisp|Diglett).Profile' }).Count; "MEMORY one new tab: Wisp in RAM $([int]((Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Filter "IDProcess=$($p.Id)").WorkingSetPrivate/1MB)) MB, web processes $n" | Tee-Object -Append shots/log.txt
+          "LEFTOVERS old exe $(Test-Path "$env:LOCALAPPDATA\Programs\Diglett\Diglett.exe") old shortcut $(Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Diglett.lnk") new shortcut $(Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Frostfox.lnk") data $(Get-ChildItem $env:LOCALAPPDATA -Directory | Where-Object Name -match '^(Wisp|Diglett|Frostfox)$' | ForEach-Object Name)" | Tee-Object -Append shots/log.txt
+          $n = @(Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'msedgewebview2.exe' -and $_.CommandLine -match '(Wisp|Diglett|Frostfox).Profile' }).Count; "MEMORY one new tab: Wisp in RAM $([int]((Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Filter "IDProcess=$($p.Id)").WorkingSetPrivate/1MB)) MB, web processes $n" | Tee-Object -Append shots/log.txt
       - name: Compare memory with other browsers
         if: github.event_name == 'workflow_dispatch'
         shell: pwsh
         continue-on-error: true
         run: |
-          Stop-Process -Name Diglett -Force -ErrorAction Ignore; Start-Sleep 3
+          Stop-Process -Name Frostfox -Force -ErrorAction Ignore; Start-Sleep 3
           Add-Type @'
           using System; using System.Runtime.InteropServices; public static class W { [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); [DllImport("user32.dll")] public static extern void keybd_event(byte a, byte b, int c, IntPtr d); }
           '@
@@ -73,7 +73,7 @@ jobs:
           $t = "$env:TEMP\cmp"; New-Item -ItemType Directory "$t\ff" -Force | Out-Null
           'user_pref("browser.aboutwelcome.enabled", false); user_pref("datareporting.policy.dataSubmissionEnabled", false); user_pref("browser.shell.checkDefaultBrowser", false); user_pref("termsofuse.bypassNotification", true); user_pref("browser.startup.homepage_override.mstone","ignore");' | Set-Content "$t\ff\user.js"
           $list = @(
-            @{ n='Diglett'; e="$env:LOCALAPPDATA\Programs\Diglett\Diglett.exe"; a=@(); m={ $_.Name -eq 'Diglett.exe' -or ($_.Name -eq 'msedgewebview2.exe' -and $_.CommandLine -match 'Diglett.Profile') } },
+            @{ n='Frostfox'; e="$env:LOCALAPPDATA\Programs\Diglett\Frostfox.exe"; a=@(); m={ $_.Name -eq 'Frostfox.exe' -or ($_.Name -eq 'msedgewebview2.exe' -and $_.CommandLine -match '(Diglett|Frostfox).Profile') } },
             @{ n='Firefox'; e='C:\Program Files\Mozilla Firefox\firefox.exe'; a=@('-no-remote','-profile',"$t\ff"); m={ $_.Name -eq 'firefox.exe' } },
             @{ n='Chrome'; e='C:\Program Files\Google\Chrome\Application\chrome.exe'; a=@("--user-data-dir=$t\ch",'--no-first-run','--no-default-browser-check'); m={ $_.Name -eq 'chrome.exe' } },
             @{ n='Edge'; e='C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'; a=@("--user-data-dir=$t\ed",'--no-first-run','--no-default-browser-check'); m={ $_.Name -eq 'msedge.exe' -and $_.CommandLine -match 'cmp.ed' } })

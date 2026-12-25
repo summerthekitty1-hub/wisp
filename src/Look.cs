@@ -13,7 +13,7 @@ using Microsoft.Win32;
 
 namespace Wisp
 {
-    // Colors, icons and the few controls Diglett draws itself.
+    // Colors, icons and the few controls Frostfox draws itself.
     static class Look
     {
         // light, text on it, dark, text on it

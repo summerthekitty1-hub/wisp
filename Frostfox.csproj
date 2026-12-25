@@ -4,13 +4,13 @@
     <TargetFramework>net48</TargetFramework>
     <UseWPF>true</UseWPF>
     <LangVersion>latest</LangVersion>
-    <AssemblyName>Diglett</AssemblyName>
+    <AssemblyName>Frostfox</AssemblyName>
     <RootNamespace>Wisp</RootNamespace>
-    <Version>0.11.0</Version>
-    <Product>Diglett</Product>
+    <Version>0.12.0</Version>
+    <Product>Frostfox</Product>
     <PlatformTarget>x64</PlatformTarget>
     <DebugType>none</DebugType>
-    <ApplicationIcon>diglett.ico</ApplicationIcon>
+    <ApplicationIcon>frostfox.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <EnableDefaultPageItems>false</EnableDefaultPageItems>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
@@ -28,7 +28,7 @@
     <Reference Include="System.IO.Compression.FileSystem" />
     <EmbeddedResource Include="pages\*.html" LogicalName="%(Filename)%(Extension)" />
     <EmbeddedResource Include="pages\suffixes.gz" LogicalName="suffixes.gz" />
-    <Resource Include="diglett.ico" />
+    <Resource Include="frostfox.ico" />
     <Resource Include="pages\stars.png" />
     <Compile Remove="bench\**;old\**;ubol\**" />
     <Compile Remove="src\SelfTest.cs" Condition="'$(Bench)'=='true'" />

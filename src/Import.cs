@@ -129,7 +129,7 @@ namespace Wisp
             }
             public List<object[]> Rows(string sql)
             {
-                var list = new List<object[]>(); if (Prepare(db, sql, -1, out var st, IntPtr.Zero) != 0) throw new IOException("Its bookmarks are saved in a way Diglett can't read.");
+                var list = new List<object[]>(); if (Prepare(db, sql, -1, out var st, IntPtr.Zero) != 0) throw new IOException("Its bookmarks are saved in a way Frostfox can't read.");
                 try { int step; while ((step = Step(st)) == 100) { var r = new object[Count(st)]; for (var i = 0; i < r.Length; i++) { var t = Type(st, i); if (t == 4) { var b = new byte[Bytes(st, i)]; if (b.Length > 0) Marshal.Copy(Blob(st, i), b, 0, b.Length); r[i] = b; } else if (t != 5) r[i] = Marshal.PtrToStringUni(Text(st, i)); } list.Add(r); } if (step != 101) throw new IOException("Its bookmarks file couldn't be read all the way."); }
                 finally { Finish(st); }
                 return list;
