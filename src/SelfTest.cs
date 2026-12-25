@@ -1,5 +1,7 @@
 #if SELFTEST
 using System;
+using System.Windows.Media;
+using System.Windows.Threading;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing.Imaging;
